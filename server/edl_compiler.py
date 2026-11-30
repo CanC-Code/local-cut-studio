@@ -17,6 +17,8 @@ class ClipSegment:
     crop: dict | None = None  # {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0} normalized 0..1
     transition: str = "none"  # none, fade, wipeleft, wiperight, slideleft, dissolve
     transition_sec: float = 0.5
+    volume: float = 1.0
+    muted: bool = False
 
 
 def probe_media(path: Path) -> dict:
@@ -97,7 +99,13 @@ def can_stream_copy_stitch(segments: list[ClipSegment], probes: list[dict]) -> b
         return False
 
     for idx, seg in enumerate(segments):
-        if seg.stabilize or abs(seg.speed - 1.0) > 1e-6 or _has_active_crop(seg.crop):
+        if (
+            seg.stabilize
+            or abs(seg.speed - 1.0) > 1e-6
+            or _has_active_crop(seg.crop)
+            or seg.muted
+            or abs((seg.volume if seg.volume is not None else 1.0) - 1.0) > 1e-4
+        ):
             return False
         if idx > 0 and seg.transition and seg.transition != "none":
             return False
@@ -206,7 +214,10 @@ def build_filtered_concat_command(
         filters.append(f"[{idx}:v]{','.join(v_steps)}[v{idx}]")
 
         if has_audio:
+            vol = 0.0 if seg.muted else max(0.0, float(seg.volume if seg.volume is not None else 1.0))
             a_steps: list[str] = []
+            if abs(vol - 1.0) > 1e-4:
+                a_steps.append(f"volume={vol:.3f}")
             if abs(speed - 1.0) > 1e-6:
                 rem = speed
                 while rem > 2.0:

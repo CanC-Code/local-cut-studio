@@ -55,6 +55,7 @@
       font-weight: 700;
       margin-bottom: 10px;
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
@@ -88,7 +89,7 @@
       padding: 7px 10px;
       font-size: 0.86rem;
     }
-    input[type="text"] { flex: 1; min-width: 160px; }
+    input[type="text"] { flex: 1; min-width: 150px; }
     input[type="number"] { width: 82px; }
     input[type="range"] { padding: 0; accent-color: var(--accent); }
     button {
@@ -102,6 +103,26 @@
     button.warn { background: transparent; border-color: var(--warn); color: #fcd34d; }
     button.danger { background: transparent; border-color: var(--err); color: #fca5a5; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .browser-box {
+      display: none;
+      margin-top: 10px;
+      padding: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      max-height: 210px;
+      overflow-y: auto;
+    }
+    .browser-box.open { display: block; }
+    .browse-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 8px;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+      font-size: 0.82rem;
+      gap: 8px;
+    }
     .timeline-strip {
       display: flex;
       gap: 6px;
@@ -155,9 +176,12 @@
 
   <div class="panel" style="margin-bottom: 12px;">
     <div class="row" style="margin-top: 0;">
-      <input id="clipPathInput" type="text" placeholder="Full path to 1080p or 4K video (e.g. /storage/emulated/0/DCIM/Camera/VID.mp4)" />
+      <input id="clipPathInput" type="text" placeholder="Full path to 1080p or 4K video" />
       <button id="addClipBtn">Import Clip</button>
+      <button class="secondary" id="toggleBrowseBtn">Browse Folders</button>
+      <button class="secondary" id="clearCacheBtn">Clean Cache</button>
     </div>
+    <div class="browser-box" id="browserBox"></div>
   </div>
 
   <div class="grid">
@@ -183,7 +207,7 @@
         <span>Selected Clip Inspector</span>
         <span id="modeBadge" class="badge">Lossless (-c copy)</span>
       </div>
-      <div id="inspectorEmpty" class="meta">Select a clip on the timeline to trim, crop, set transitions, or stabilize.</div>
+      <div id="inspectorEmpty" class="meta">Select a clip on the timeline to trim, crop, set transitions, adjust audio, or stabilize.</div>
       <div id="inspectorBody" style="display: none;">
         <div class="meta" id="inspFile" style="margin-bottom: 6px; word-break: break-all;"></div>
         <div class="row">
@@ -192,6 +216,8 @@
           <label class="meta">Speed: <input id="inspSpeed" type="number" step="0.25" min="0.25" max="4" value="1" /></label>
         </div>
         <div class="row">
+          <label class="meta">Vol: <input id="inspVolume" type="number" step="0.1" min="0" max="2" value="1" /></label>
+          <label class="meta"><input id="inspMute" type="checkbox" /> Mute Audio</label>
           <label class="meta">Transition In:
             <select id="inspTransition">
               <option value="none">None (Hard Cut)</option>
@@ -225,11 +251,14 @@
     <div class="panel-title">
       <span>Timeline (<span id="clipCount">0</span> clips)</span>
       <div class="row" style="margin-top: 0;">
+        <button class="secondary" id="saveProjectBtn">Save EDL</button>
+        <button class="secondary" id="loadProjectBtn">Load EDL</button>
+        <input id="loadEdlFile" type="file" accept=".json,application/json" style="display: none;" />
         <select id="targetResSelect" title="Used when re-encoding crop/transitions/4K">
           <option value="1920x1080">Export: 1080p (1920x1080)</option>
           <option value="3840x2160">Export: 4K (3840x2160)</option>
         </select>
-        <input id="exportNameInput" type="text" value="final_edit.mp4" style="max-width: 170px;" />
+        <input id="exportNameInput" type="text" value="final_edit.mp4" style="max-width: 165px;" />
         <button id="exportBtn">Export Video</button>
       </div>
     </div>

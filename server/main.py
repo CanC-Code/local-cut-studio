@@ -107,6 +107,29 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
 
+        if path == "/api/browse":
+            default_start = str(Path("/storage/emulated/0")) if Path("/storage/emulated/0").exists() else str(ROOT)
+            raw_dir = unquote(parsed.query.split("path=", 1)[1].split("&", 1)[0]) if "path=" in parsed.query else default_start
+            target = Path(raw_dir)
+            if not target.exists() or not target.is_dir():
+                target = ROOT
+            video_exts = {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v", ".3gp"}
+            dirs: list[str] = []
+            files: list[dict] = []
+            try:
+                for entry in sorted(target.iterdir(), key=lambda p: p.name.lower()):
+                    if entry.name.startswith("."):
+                        continue
+                    if entry.is_dir():
+                        dirs.append(str(entry))
+                    elif entry.is_file() and entry.suffix.lower() in video_exts:
+                        files.append({"path": str(entry), "name": entry.name, "size_mb": round(entry.stat().st_size / (1024 * 1024), 1)})
+            except PermissionError:
+                pass
+            parent = str(target.parent) if target.parent != target else None
+            self._send_json({"ok": True, "current": str(target), "parent": parent, "dirs": dirs, "files": files})
+            return
+
         if path == "/api/status":
             self._send_json(
                 {
@@ -223,6 +246,8 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                     crop=item.get("crop"),
                     transition=str(item.get("transition", "none")),
                     transition_sec=float(item.get("transition_sec", 0.5)),
+                    volume=float(item.get("volume", 1.0)),
+                    muted=bool(item.get("muted", False)),
                 )
                 segments.append(seg)
                 probes.append(probe_media(src))
@@ -288,6 +313,16 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                     "encoder": ENCODER_PROFILE.name,
                 }
             )
+            return
+
+        if path == "/api/cache/clear":
+            removed = 0
+            for sub in (PROXIES_DIR, CACHE_DIR):
+                for item in sub.iterdir():
+                    if item.is_file():
+                        item.unlink(missing_ok=True)
+                        removed += 1
+            self._send_json({"ok": True, "removed_files": removed})
             return
 
         self._send_json({"ok": False, "error": "Unknown endpoint"}, status=404)
