@@ -1,18 +1,21 @@
 import http.server
 import json
 import os
+import re
 import socketserver
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from edl_compiler import (
     ClipSegment,
+    build_filtered_concat_command,
+    build_proxy_command,
     build_stabilize_pass1_command,
     build_stabilize_pass2_command,
-    build_filtered_concat_command,
     build_stream_copy_concat_command,
     can_stream_copy_stitch,
     probe_media,
+    proxy_path_for,
 )
 from hw_profile import detect_encoder_profile, ffmpeg_available
 from job_queue import ThermalSafeJobQueue
@@ -20,8 +23,10 @@ from job_queue import ThermalSafeJobQueue
 ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT / "web"
 CACHE_DIR = ROOT / ".cache"
+PROXIES_DIR = CACHE_DIR / "proxies"
 EXPORTS_DIR = ROOT / "exports"
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
+PROXIES_DIR.mkdir(parents=True, exist_ok=True)
 EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
 os.environ.setdefault("TMPDIR", str(CACHE_DIR))
@@ -29,14 +34,6 @@ os.environ.setdefault("TMPDIR", str(CACHE_DIR))
 PORT = int(os.environ.get("PORT", "8080"))
 ENCODER_PROFILE = detect_encoder_profile()
 JOB_QUEUE = ThermalSafeJobQueue(CACHE_DIR)
-
-
-def _is_within_root(target: Path) -> bool:
-    try:
-        target.resolve().relative_to(ROOT.resolve())
-        return True
-    except ValueError:
-        return False
 
 
 class StudioHandler(http.server.SimpleHTTPRequestHandler):
@@ -57,6 +54,54 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             return {}
         raw = self.rfile.read(length).decode("utf-8")
         return json.loads(raw)
+
+    def _stream_video_file(self, file_path: Path) -> None:
+        if not file_path.exists() or not file_path.is_file():
+            self.send_error(404, "Media not found")
+            return
+
+        file_size = file_path.stat().st_size
+        range_header = self.headers.get("Range")
+        start = 0
+        end = file_size - 1
+        status = 200
+
+        if range_header:
+            match = re.match(r"bytes=(\d*)-(\d*)", range_header.strip())
+            if match:
+                s_str, e_str = match.groups()
+                if s_str:
+                    start = int(s_str)
+                if e_str:
+                    end = min(int(e_str), file_size - 1)
+                if start > end or start >= file_size:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{file_size}")
+                    self.end_headers()
+                    return
+                status = 206
+
+        length = end - start + 1
+        self.send_response(status)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(length))
+        if status == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{file_size}")
+        self.end_headers()
+
+        with file_path.open("rb") as fh:
+            fh.seek(start)
+            remaining = length
+            while remaining > 0:
+                chunk = fh.read(min(65536, remaining))
+                if not chunk:
+                    break
+                try:
+                    self.wfile.write(chunk)
+                except BrokenPipeError:
+                    break
+                remaining -= len(chunk)
 
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
@@ -93,6 +138,16 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             )
             return
 
+        if path.startswith("/media/proxy/"):
+            name = Path(unquote(path.split("/media/proxy/", 1)[1])).name
+            self._stream_video_file(PROXIES_DIR / name)
+            return
+
+        if path.startswith("/media/export/"):
+            name = Path(unquote(path.split("/media/export/", 1)[1])).name
+            self._stream_video_file(EXPORTS_DIR / name)
+            return
+
         super().do_GET()
 
     def do_POST(self) -> None:
@@ -117,7 +172,28 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                 return
             try:
                 info = probe_media(media_path)
-                self._send_json({"ok": True, "probe": info})
+                p_out = proxy_path_for(media_path, PROXIES_DIR)
+                if p_out.exists():
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "probe": info,
+                            "proxy_ready": True,
+                            "proxy_url": f"/media/proxy/{p_out.name}",
+                        }
+                    )
+                else:
+                    cmd = build_proxy_command(media_path, p_out, ENCODER_PROFILE)
+                    job = JOB_QUEUE.submit("proxy_480p", cmd, cwd=CACHE_DIR)
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "probe": info,
+                            "proxy_ready": False,
+                            "proxy_job_id": job.id,
+                            "proxy_url": f"/media/proxy/{p_out.name}",
+                        }
+                    )
             except Exception as exc:
                 self._send_json({"ok": False, "error": str(exc)}, status=500)
             return
@@ -128,6 +204,8 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             if not output_name.endswith(".mp4"):
                 output_name += ".mp4"
             out_path = EXPORTS_DIR / output_name
+            target_res = body.get("target_resolution", [1920, 1080])
+            res_tuple = (int(target_res[0]), int(target_res[1]))
 
             segments: list[ClipSegment] = []
             probes: list[dict] = []
@@ -142,6 +220,9 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                     end_sec=item.get("end_sec"),
                     stabilize=bool(item.get("stabilize", False)),
                     speed=float(item.get("speed", 1.0)),
+                    crop=item.get("crop"),
+                    transition=str(item.get("transition", "none")),
+                    transition_sec=float(item.get("transition_sec", 0.5)),
                 )
                 segments.append(seg)
                 probes.append(probe_media(src))
@@ -150,10 +231,18 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                 concat_list = CACHE_DIR / "concat_list.txt"
                 cmd = build_stream_copy_concat_command(segments, concat_list, out_path)
                 job = JOB_QUEUE.submit("lossless_stitch", cmd, cwd=CACHE_DIR)
-                self._send_json({"ok": True, "mode": "lossless_copy", "job_id": job.id, "output": str(out_path)})
+                self._send_json(
+                    {
+                        "ok": True,
+                        "mode": "lossless_copy",
+                        "job_id": job.id,
+                        "output": str(out_path),
+                        "export_url": f"/media/export/{out_path.name}",
+                    }
+                )
                 return
 
-            cmd = build_filtered_concat_command(segments, probes, out_path, ENCODER_PROFILE)
+            cmd = build_filtered_concat_command(segments, probes, out_path, ENCODER_PROFILE, target_resolution=res_tuple)
             job = JOB_QUEUE.submit("filtered_stitch", cmd, cwd=CACHE_DIR)
             self._send_json(
                 {
@@ -162,6 +251,7 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                     "encoder": ENCODER_PROFILE.name,
                     "job_id": job.id,
                     "output": str(out_path),
+                    "export_url": f"/media/export/{out_path.name}",
                 }
             )
             return
@@ -189,13 +279,26 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                 f"{' '.join(json.dumps(x) for x in cmd1)} && {' '.join(json.dumps(x) for x in cmd2)}",
             ]
             job = JOB_QUEUE.submit("stabilize_two_pass", chained_cmd, cwd=CACHE_DIR)
-            self._send_json({"ok": True, "job_id": job.id, "output": str(out_path), "encoder": ENCODER_PROFILE.name})
+            self._send_json(
+                {
+                    "ok": True,
+                    "job_id": job.id,
+                    "output": str(out_path),
+                    "export_url": f"/media/export/{out_path.name}",
+                    "encoder": ENCODER_PROFILE.name,
+                }
+            )
             return
 
         self._send_json({"ok": False, "error": "Unknown endpoint"}, status=404)
 
 
+class ThreadingTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
 if __name__ == "__main__":
-    with socketserver.TCPServer(("127.0.0.1", PORT), StudioHandler) as httpd:
+    with ThreadingTCPServer(("127.0.0.1", PORT), StudioHandler) as httpd:
         print(f"Serving local-cut-studio at http://127.0.0.1:{PORT} (encoder: {ENCODER_PROFILE.name})")
         httpd.serve_forever()

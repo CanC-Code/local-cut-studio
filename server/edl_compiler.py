@@ -1,3 +1,4 @@
+import hashlib
 import json
 import subprocess
 from dataclasses import dataclass
@@ -13,6 +14,9 @@ class ClipSegment:
     end_sec: float | None = None
     stabilize: bool = False
     speed: float = 1.0
+    crop: dict | None = None  # {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0} normalized 0..1
+    transition: str = "none"  # none, fade, wipeleft, wiperight, slideleft, dissolve
+    transition_sec: float = 0.5
 
 
 def probe_media(path: Path) -> dict:
@@ -33,20 +37,69 @@ def probe_media(path: Path) -> dict:
     return {
         "v_codec": video.get("codec_name"),
         "a_codec": audio.get("codec_name"),
-        "width": video.get("width"),
-        "height": video.get("height"),
-        "r_frame_rate": video.get("r_frame_rate"),
+        "width": int(video.get("width") or 0),
+        "height": int(video.get("height") or 0),
+        "r_frame_rate": video.get("r_frame_rate") or "30/1",
         "duration": float(data.get("format", {}).get("duration", 0.0) or 0.0),
     }
 
 
+def proxy_path_for(source_path: Path, proxies_dir: Path) -> Path:
+    stat = source_path.stat()
+    key = f"{source_path.resolve()}:{stat.st_size}:{int(stat.st_mtime)}".encode("utf-8")
+    digest = hashlib.sha256(key).hexdigest()[:16]
+    return proxies_dir / f"{source_path.stem}_{digest}_480p.mp4"
+
+
+def build_proxy_command(source_path: Path, proxy_out: Path, profile: EncoderProfile) -> list[str]:
+    # Lightweight 480p proxy for zero-freeze scrubbing of 1080p/4K sources on 8 GB RAM
+    if profile.name in ("h264_qsv", "hevc_qsv"):
+        enc = ["-c:v", "h264_qsv", "-global_quality", "26", "-preset", "veryfast"]
+    elif profile.name == "h264_videotoolbox":
+        enc = ["-c:v", "h264_videotoolbox", "-q:v", "55"]
+    elif profile.name == "h264_nvenc":
+        enc = ["-c:v", "h264_nvenc", "-cq", "26", "-preset", "p2"]
+    else:
+        enc = ["-c:v", "libx264", "-crf", "26", "-preset", "ultrafast", "-threads", "2"]
+
+    return [
+        "ffmpeg",
+        "-y",
+        *profile.hwaccel_args,
+        "-i",
+        str(source_path),
+        "-vf",
+        "scale=-2:480,format=yuv420p",
+        *enc,
+        "-c:a",
+        "aac",
+        "-b:a",
+        "96k",
+        "-movflags",
+        "+faststart",
+        str(proxy_out),
+    ]
+
+
+def _has_active_crop(crop: dict | None) -> bool:
+    if not crop:
+        return False
+    x = float(crop.get("x", 0.0))
+    y = float(crop.get("y", 0.0))
+    w = float(crop.get("w", 1.0))
+    h = float(crop.get("h", 1.0))
+    return abs(x) > 1e-4 or abs(y) > 1e-4 or abs(w - 1.0) > 1e-4 or abs(h - 1.0) > 1e-4
+
+
 def can_stream_copy_stitch(segments: list[ClipSegment], probes: list[dict]) -> bool:
-    """True only when every segment avoids pixel/time filters and shares stream properties."""
+    """True only when every segment avoids pixel/time/transition filters and shares stream properties."""
     if not segments or len(segments) != len(probes):
         return False
 
-    for seg in segments:
-        if seg.stabilize or abs(seg.speed - 1.0) > 1e-6:
+    for idx, seg in enumerate(segments):
+        if seg.stabilize or abs(seg.speed - 1.0) > 1e-6 or _has_active_crop(seg.crop):
+            return False
+        if idx > 0 and seg.transition and seg.transition != "none":
             return False
 
     base = probes[0]
@@ -92,8 +145,136 @@ def build_stream_copy_concat_command(
         str(concat_list_path),
         "-c",
         "copy",
+        "-movflags",
+        "+faststart",
         str(output_path),
     ]
+
+
+def _effective_duration(seg: ClipSegment, probe: dict) -> float:
+    total = float(probe.get("duration") or 0.0)
+    start = float(seg.start_sec) if seg.start_sec is not None else 0.0
+    end = float(seg.end_sec) if seg.end_sec is not None else total
+    raw = max(0.1, end - start)
+    speed = seg.speed if seg.speed and seg.speed > 0 else 1.0
+    return raw / speed
+
+
+def build_filtered_concat_command(
+    segments: list[ClipSegment],
+    probes: list[dict],
+    output_path: Path,
+    profile: EncoderProfile,
+    target_resolution: tuple[int, int] = (1920, 1080),
+) -> list[str]:
+    """Compiles crop, speed, scaling (e.g., 4K -> 1080p), and xfade transitions."""
+    target_w, target_h = target_resolution
+    fps = probes[0].get("r_frame_rate") or "30/1"
+
+    cmd: list[str] = ["ffmpeg", "-y", *profile.hwaccel_args]
+    for seg in segments:
+        if seg.start_sec is not None:
+            cmd.extend(["-ss", f"{seg.start_sec:.3f}"])
+        if seg.end_sec is not None:
+            cmd.extend(["-to", f"{seg.end_sec:.3f}"])
+        cmd.extend(["-i", str(seg.source_path)])
+
+    filters: list[str] = []
+    has_audio = all(bool(p.get("a_codec")) for p in probes)
+    durations: list[float] = []
+
+    for idx, (seg, prb) in enumerate(zip(segments, probes)):
+        speed = seg.speed if seg.speed and seg.speed > 0 else 1.0
+        durations.append(_effective_duration(seg, prb))
+
+        v_steps = [f"fps={fps}"]
+        if _has_active_crop(seg.crop):
+            cx = max(0.0, min(0.95, float(seg.crop.get("x", 0.0))))
+            cy = max(0.0, min(0.95, float(seg.crop.get("y", 0.0))))
+            cw = max(0.05, min(1.0 - cx, float(seg.crop.get("w", 1.0))))
+            ch = max(0.05, min(1.0 - cy, float(seg.crop.get("h", 1.0))))
+            v_steps.append(f"crop=trunc(iw*{cw:.4f}/2)*2:trunc(ih*{ch:.4f}/2)*2:trunc(iw*{cx:.4f}/2)*2:trunc(ih*{cy:.4f}/2)*2")
+
+        v_steps.extend(
+            [
+                f"scale={target_w}:{target_h}:force_original_aspect_ratio=decrease",
+                f"pad={target_w}:{target_h}:(ow-iw)/2:(oh-ih)/2",
+                "setsar=1",
+                f"setpts={1.0 / speed:.6f}*PTS" if abs(speed - 1.0) > 1e-6 else "setpts=PTS-STARTPTS",
+            ]
+        )
+        filters.append(f"[{idx}:v]{','.join(v_steps)}[v{idx}]")
+
+        if has_audio:
+            a_steps: list[str] = []
+            if abs(speed - 1.0) > 1e-6:
+                rem = speed
+                while rem > 2.0:
+                    a_steps.append("atempo=2.0")
+                    rem /= 2.0
+                while rem < 0.5:
+                    a_steps.append("atempo=0.5")
+                    rem /= 0.5
+                a_steps.append(f"atempo={rem:.6f}")
+            a_steps.append("asetpts=PTS-STARTPTS")
+            filters.append(f"[{idx}:a]{','.join(a_steps)}[a{idx}]")
+
+    cur_v = "[v0]"
+    cur_a = "[a0]"
+    timeline_cursor = durations[0]
+
+    for idx in range(1, len(segments)):
+        seg = segments[idx]
+        trans = seg.transition if seg.transition and seg.transition != "none" else "none"
+        tdur = min(float(seg.transition_sec or 0.5), durations[idx - 1] * 0.45, durations[idx] * 0.45)
+
+        if trans != "none" and tdur >= 0.05:
+            offset = max(0.0, timeline_cursor - tdur)
+            next_v = f"[vx{idx}]"
+            filters.append(f"{cur_v}[v{idx}]xfade=transition={trans}:duration={tdur:.3f}:offset={offset:.3f}{next_v}")
+            cur_v = next_v
+
+            if has_audio:
+                next_a = f"[ax{idx}]"
+                filters.append(f"{cur_a}[a{idx}]acrossfade=d={tdur:.3f}{next_a}")
+                cur_a = next_a
+
+            timeline_cursor += durations[idx] - tdur
+        else:
+            next_v = f"[vc{idx}]"
+            if has_audio:
+                next_a = f"[ac{idx}]"
+                filters.append(f"{cur_v}{cur_a}[v{idx}][a{idx}]concat=n=2:v=1:a=1{next_v}{next_a}")
+                cur_a = next_a
+            else:
+                filters.append(f"{cur_v}[v{idx}]concat=n=2:v=1:a=0{next_v}")
+            cur_v = next_v
+            timeline_cursor += durations[idx]
+
+    if profile.name == "libx264_thermal_safe":
+        filters.append(f"{cur_v}format=yuv420p[vout]")
+        cur_v = "[vout]"
+
+    map_args = ["-map", cur_v]
+    if has_audio:
+        map_args.extend(["-map", cur_a, "-c:a", "aac", "-b:a", "192k"])
+
+    cmd.extend(
+        [
+            "-filter_complex",
+            ";".join(filters),
+            *map_args,
+            *profile.video_args,
+            "-movflags",
+            "+faststart",
+            str(output_path),
+        ]
+    )
+    return cmd
+
+
+def _escape_filter_path(path: Path) -> str:
+    return str(path.resolve()).replace("\\", "/").replace(":", "\\:")
 
 
 def build_stabilize_pass1_command(
@@ -102,13 +283,14 @@ def build_stabilize_pass1_command(
     shakiness: int = 5,
     accuracy: int = 10,
 ) -> list[str]:
+    esc = _escape_filter_path(transforms_path)
     return [
         "ffmpeg",
         "-y",
         "-i",
         str(input_path),
         "-vf",
-        f"vidstabdetect=shakiness={shakiness}:accuracy={accuracy}:result='{transforms_path}'",
+        f"vidstabdetect=shakiness={shakiness}:accuracy={accuracy}:result='{esc}'",
         "-threads",
         "2",
         "-f",
@@ -124,7 +306,8 @@ def build_stabilize_pass2_command(
     profile: EncoderProfile,
     smoothing: int = 10,
 ) -> list[str]:
-    vf = f"vidstabtransform=input='{transforms_path}':smoothing={smoothing}:optzoom=1:interpol=bicubic"
+    esc = _escape_filter_path(transforms_path)
+    vf = f"vidstabtransform=input='{esc}':smoothing={smoothing}:optzoom=1:interpol=bicubic"
     if profile.name == "libx264_thermal_safe":
         vf += ",format=yuv420p"
     return [
@@ -138,89 +321,7 @@ def build_stabilize_pass2_command(
         *profile.video_args,
         "-c:a",
         "copy",
+        "-movflags",
+        "+faststart",
         str(output_path),
     ]
-
-
-def build_filtered_concat_command(
-    segments: list[ClipSegment],
-    probes: list[dict],
-    output_path: Path,
-    profile: EncoderProfile,
-) -> list[str]:
-    """Fallback filtergraph stitch for mixed streams or speed changes using hardware/thermal-safe encode."""
-    base = probes[0]
-    target_w = int(base.get("width") or 1280)
-    target_h = int(base.get("height") or 720)
-    fps = base.get("r_frame_rate") or "30/1"
-
-    cmd: list[str] = ["ffmpeg", "-y", *profile.hwaccel_args]
-    for seg in segments:
-        if seg.start_sec is not None:
-            cmd.extend(["-ss", f"{seg.start_sec:.3f}"])
-        if seg.end_sec is not None:
-            cmd.extend(["-to", f"{seg.end_sec:.3f}"])
-        cmd.extend(["-i", str(seg.source_path)])
-
-    filters: list[str] = []
-    concat_inputs: list[str] = []
-    has_audio = all(bool(p.get("a_codec")) for p in probes)
-
-    for idx, seg in enumerate(segments):
-        speed = seg.speed if seg.speed and seg.speed > 0 else 1.0
-        v_chain = [
-            f"[{idx}:v]",
-            f"fps={fps}",
-            f"scale={target_w}:{target_h}:force_original_aspect_ratio=decrease",
-            f"pad={target_w}:{target_h}:(ow-iw)/2:(oh-ih)/2",
-            "setsar=1",
-        ]
-        if abs(speed - 1.0) > 1e-6:
-            v_chain.append(f"setpts={1.0 / speed:.6f}*PTS")
-        else:
-            v_chain.append("setpts=PTS-STARTPTS")
-        v_label = f"v{idx}"
-        filters.append(f"{v_chain[0]}{','.join(v_chain[1:])}[{v_label}]")
-
-        if has_audio:
-            a_chain = [f"[{idx}:a]"]
-            if abs(speed - 1.0) > 1e-6:
-                rem = speed
-                atempo_parts: list[str] = []
-                while rem > 2.0:
-                    atempo_parts.append("atempo=2.0")
-                    rem /= 2.0
-                while rem < 0.5:
-                    atempo_parts.append("atempo=0.5")
-                    rem /= 0.5
-                atempo_parts.append(f"atempo={rem:.6f}")
-                a_chain.extend(atempo_parts)
-            a_chain.append("asetpts=PTS-STARTPTS")
-            a_label = f"a{idx}"
-            filters.append(f"{a_chain[0]}{','.join(a_chain[1:])}[{a_label}]")
-            concat_inputs.extend([f"[{v_label}]", f"[{a_label}]"])
-        else:
-            concat_inputs.append(f"[{v_label}]")
-
-    n = len(segments)
-    if has_audio:
-        filters.append(f"{''.join(concat_inputs)}concat=n={n}:v=1:a=1[vout][aout]")
-        map_args = ["-map", "[vout]", "-map", "[aout]", "-c:a", "aac", "-b:a", "192k"]
-    else:
-        filters.append(f"{''.join(concat_inputs)}concat=n={n}:v=1:a=0[vout]")
-        map_args = ["-map", "[vout]"]
-
-    if profile.name == "libx264_thermal_safe":
-        filters[-1] = filters[-1].replace("[vout]", "[vpre]")
-        filters.append("[vpre]format=yuv420p[vout]")
-
-    cmd.extend(
-        [
-            "-filter_complex",
-            ";".join(filters),
-            *map_args,
-            *profile.video_args,
-            str(output_path),
-        ]
-    )
-    return cmd
