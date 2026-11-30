@@ -4,6 +4,8 @@ const state = {
   selectedIdx: -1,
   cropOverlayVisible: false,
   pollTimers: new Map(),
+  stabStatus: "",
+  stabDonePath: "",
 };
 
 const statusBar = document.getElementById("statusBar");
@@ -39,6 +41,7 @@ const cropH = document.getElementById("cropH");
 
 function log(msg) {
   const stamp = new Date().toLocaleTimeString();
+  if (!logBox) return;
   logBox.textContent = `[${stamp}] ${msg}\n` + logBox.textContent;
 }
 
@@ -62,12 +65,17 @@ function selectedClip() {
 
 function isCropped(crop) {
   if (!crop) return false;
-  return crop.x > 0.001 || crop.y > 0.001 || crop.w < 0.999 || crop.h < 0.999;
+  return (
+    Number(crop.x || 0) > 0.001 ||
+    Number(crop.y || 0) > 0.001 ||
+    Number(crop.w ?? 1) < 0.999 ||
+    Number(crop.h ?? 1) < 0.999
+  );
 }
 
 function computeExportMode() {
   if (state.clips.length === 0) return "No clips";
-  const base = state.clips[0].probe;
+  const base = state.clips[0].probe || {};
   for (let i = 0; i < state.clips.length; i++) {
     const c = state.clips[i];
     if (
@@ -82,11 +90,12 @@ function computeExportMode() {
     if (i > 0 && c.transition && c.transition !== "none") {
       return "Hardware/Thermal Render";
     }
+    const p = c.probe || {};
     if (
-      c.probe.v_codec !== base.v_codec ||
-      c.probe.width !== base.width ||
-      c.probe.height !== base.height ||
-      c.probe.r_frame_rate !== base.r_frame_rate
+      p.v_codec !== base.v_codec ||
+      p.width !== base.width ||
+      p.height !== base.height ||
+      p.r_frame_rate !== base.r_frame_rate
     ) {
       return "Hardware/Thermal Render";
     }
@@ -94,30 +103,38 @@ function computeExportMode() {
   return "Instant Lossless (-c copy)";
 }
 
-function pollJob(jobId, onDone) {
+function pollJob(jobId, onDone, onProgress = null) {
   if (state.pollTimers.has(jobId)) return;
+  let ticks = 0;
   const timer = setInterval(async () => {
+    ticks += 1;
     try {
       const res = await apiGet(`/api/jobs/${jobId}`);
       if (!res.ok) {
         clearInterval(timer);
         state.pollTimers.delete(jobId);
         log(`Job ${jobId} error: ${res.error}`);
+        onDone(res.error || "Job lookup error", null);
         return;
       }
-      if (res.job.status === "completed") {
+      const job = res.job || {};
+      if (typeof onProgress === "function") {
+        onProgress(job, ticks);
+      }
+      if (job.status === "completed") {
         clearInterval(timer);
         state.pollTimers.delete(jobId);
-        onDone(null, res.job);
-      } else if (res.job.status === "failed") {
+        onDone(null, job);
+      } else if (job.status === "failed") {
         clearInterval(timer);
         state.pollTimers.delete(jobId);
-        onDone(res.job.error || "Job failed", res.job);
+        onDone(job.error || "Job failed", job);
       }
     } catch (err) {
       clearInterval(timer);
       state.pollTimers.delete(jobId);
       log(`Polling error: ${err.message}`);
+      onDone(err.message, null);
     }
   }, 1000);
   state.pollTimers.set(jobId, timer);
@@ -127,17 +144,22 @@ async function refreshStatus() {
   try {
     const data = await apiGet("/api/status");
     if (!data.ok) return;
-    statusBar.innerHTML = `
-      <span class="pill">FFmpeg: <strong>${data.ffmpeg_available ? "Ready" : "Missing"}</strong></span>
-      <span class="pill">Encoder: <strong>${data.encoder}</strong></span>
-      <span class="pill">480p Proxy: <strong>Ready</strong></span>
-    `;
+    if (statusBar) {
+      statusBar.innerHTML = `
+        <span class="pill">FFmpeg: <strong>${data.ffmpeg_available ? "Ready" : "Missing"}</strong></span>
+        <span class="pill">Encoder: <strong>${data.encoder}</strong></span>
+        <span class="pill">480p Proxy: <strong>Ready</strong></span>
+      `;
+    }
   } catch (err) {
-    statusBar.innerHTML = `<span class="pill">Server offline: ${err.message}</span>`;
+    if (statusBar) {
+      statusBar.innerHTML = `<span class="pill">Server offline: ${err.message}</span>`;
+    }
   }
 }
 
 function renderFootageBin() {
+  if (!footageGrid || !footageCount) return;
   footageCount.textContent = String(state.importedClips.length);
   if (state.importedClips.length === 0) {
     footageGrid.innerHTML = `<div class="meta">No videos imported yet. Tap "Select Video File" or "Browse Server Folders".</div>`;
@@ -145,9 +167,10 @@ function renderFootageBin() {
   }
   footageGrid.innerHTML = state.importedClips
     .map((item, idx) => {
-      const name = item.source_path.split("/").pop();
-      const res = item.probe.width >= 3840 ? "4K" : `${item.probe.height}p`;
-      const dur = `${Number(item.probe.duration || 0).toFixed(1)}s`;
+      const name = (item.source_path || "").split("/").pop();
+      const probe = item.probe || {};
+      const res = (probe.width || 0) >= 3840 ? "4K" : `${probe.height || 720}p`;
+      const dur = `${Number(probe.duration || 0).toFixed(1)}s`;
       const proxyStatus = item.proxy_ready ? "Proxy ready" : "Building proxy...";
       return `
         <div class="footage-card">
@@ -164,13 +187,14 @@ function renderFootageBin() {
 }
 
 function makeTimelineClipFromImported(item) {
+  const dur = Number((item.probe && item.probe.duration) || 0);
   return {
     source_path: item.source_path,
-    probe: item.probe,
+    probe: item.probe || {},
     proxy_ready: Boolean(item.proxy_ready),
     proxy_url: item.proxy_url,
     start_sec: 0,
-    end_sec: Number(item.probe.duration || 0),
+    end_sec: dur > 0 ? Number(dur.toFixed(2)) : null,
     speed: 1.0,
     volume: 1.0,
     muted: false,
@@ -188,14 +212,14 @@ window.addImportedToTimeline = (idx) => {
   state.selectedIdx = state.clips.length - 1;
   renderTimeline();
   loadSelectedClipIntoMonitor();
-  log(`Added ${item.source_path.split("/").pop()} to timeline`);
+  log(`Added ${(item.source_path || "").split("/").pop()} to timeline`);
 };
 
 window.previewImported = (idx) => {
   const item = state.importedClips[idx];
   if (!item || !item.proxy_url) return;
   videoPlayer.src = item.proxy_url;
-  previewLabel.textContent = `(previewing ${item.source_path.split("/").pop()})`;
+  if (previewLabel) previewLabel.textContent = `(previewing ${(item.source_path || "").split("/").pop()})`;
 };
 
 async function importClipByPath(p, autoTimeline = true) {
@@ -208,7 +232,7 @@ async function importClipByPath(p, autoTimeline = true) {
   }
   const item = {
     source_path: p,
-    probe: res.probe,
+    probe: res.probe || {},
     proxy_ready: Boolean(res.proxy_ready),
     proxy_url: res.proxy_url,
   };
@@ -223,7 +247,7 @@ async function importClipByPath(p, autoTimeline = true) {
   }
 
   if (!item.proxy_ready && res.proxy_job_id) {
-    log(`Generating 480p proxy for smooth playback (${res.proxy_job_id})...`);
+    log(`Generating 480p proxy (${res.proxy_job_id})...`);
     pollJob(res.proxy_job_id, (err) => {
       if (err) {
         log(`Proxy failed: ${err}`);
@@ -243,7 +267,7 @@ async function importClipByPath(p, autoTimeline = true) {
       }
     });
   } else {
-    log(`Imported ${p.split("/").pop()} (${res.probe.width}x${res.probe.height})`);
+    log(`Imported ${p.split("/").pop()} (${item.probe.width || "?"}x${item.probe.height || "?"})`);
   }
 }
 
@@ -282,14 +306,14 @@ async function browseDirectory(dirPath = "") {
   if (data.parent) {
     rows.push(`<div class="browse-item"><span>.. (Parent Folder)</span><button class="secondary" onclick="browseDirectory(${JSON.stringify(data.parent)})">Open</button></div>`);
   }
-  for (const d of data.dirs) {
+  for (const d of data.dirs || []) {
     const label = d.split("/").pop();
     rows.push(`<div class="browse-item"><span>📁 ${label}</span><button class="secondary" onclick="browseDirectory(${JSON.stringify(d)})">Open</button></div>`);
   }
-  for (const f of data.files) {
+  for (const f of data.files || []) {
     rows.push(`<div class="browse-item"><span>🎬 ${f.name} <span class="meta">(${f.size_mb} MB)</span></span><button onclick="pickVideoFile(${JSON.stringify(f.path)})">Select</button></div>`);
   }
-  if (data.dirs.length === 0 && data.files.length === 0) {
+  if ((data.dirs || []).length === 0 && (data.files || []).length === 0) {
     rows.push(`<div class="meta" style="padding:6px 0;">No subfolders or video files in this folder.</div>`);
   }
   browserBox.innerHTML = rows.join("");
@@ -301,18 +325,52 @@ window.pickVideoFile = (filePath) => {
   importClipByPath(filePath, true);
 };
 
+function isPortraitProbe(probe) {
+  if (!probe) return false;
+  const rot = Math.abs(Number(probe.rotation || 0)) % 360;
+  if (rot === 90 || rot === 270) return Number(probe.width || 0) > Number(probe.height || 0);
+  return Number(probe.height || 0) > Number(probe.width || 0);
+}
+
+let aspectMode = "auto";
+function applyMonitorAspect(clip) {
+  const btn = document.getElementById("toggleAspectBtn");
+  if (btn) btn.textContent = `Aspect: ${aspectMode.toUpperCase()}`;
+  const portrait = aspectMode === "9:16" || (aspectMode === "auto" && clip && isPortraitProbe(clip.probe));
+  if (portrait) {
+    monitorWrap.style.aspectRatio = "9 / 16";
+    monitorWrap.style.maxWidth = "220px";
+  } else {
+    monitorWrap.style.aspectRatio = "16 / 9";
+    monitorWrap.style.maxWidth = "100%";
+  }
+}
+
 function updateCropBoxOverlay() {
   const clip = selectedClip();
   if (!clip || !state.cropOverlayVisible) {
     cropBox.classList.remove("active");
+    videoPlayer.style.clipPath = "none";
     return;
   }
   const c = clip.crop || { x: 0, y: 0, w: 1, h: 1 };
+  const x = Math.max(0, Math.min(0.85, Number(c.x || 0)));
+  const y = Math.max(0, Math.min(0.85, Number(c.y || 0)));
+  const w = Math.max(0.15, Math.min(1 - x, Number(c.w ?? 1)));
+  const h = Math.max(0.15, Math.min(1 - y, Number(c.h ?? 1)));
+  clip.crop = { x, y, w, h };
+
   cropBox.classList.add("active");
-  cropBox.style.left = `${c.x * 100}%`;
-  cropBox.style.top = `${c.y * 100}%`;
-  cropBox.style.width = `${c.w * 100}%`;
-  cropBox.style.height = `${c.h * 100}%`;
+  cropBox.style.left = `${x * 100}%`;
+  cropBox.style.top = `${y * 100}%`;
+  cropBox.style.width = `${w * 100}%`;
+  cropBox.style.height = `${h * 100}%`;
+
+  const topPct = (y * 100).toFixed(1);
+  const rightPct = ((1 - (x + w)) * 100).toFixed(1);
+  const bottomPct = ((1 - (y + h)) * 100).toFixed(1);
+  const leftPct = (x * 100).toFixed(1);
+  videoPlayer.style.clipPath = `inset(${topPct}% ${rightPct}% ${bottomPct}% ${leftPct}%)`;
 }
 
 function loadSelectedClipIntoMonitor() {
@@ -320,7 +378,8 @@ function loadSelectedClipIntoMonitor() {
   if (!clip) {
     videoPlayer.removeAttribute("src");
     videoPlayer.load();
-    previewLabel.textContent = "(no clip selected)";
+    if (previewLabel) previewLabel.textContent = "(no clip selected)";
+    applyMonitorAspect(null);
     updateCropBoxOverlay();
     return;
   }
@@ -328,45 +387,77 @@ function loadSelectedClipIntoMonitor() {
     if (!videoPlayer.src.endsWith(clip.proxy_url)) {
       videoPlayer.src = clip.proxy_url;
     }
-    const tag = clip.probe.width >= 3840 ? "4K -> 480p proxy" : `${clip.probe.height}p -> 480p proxy`;
-    previewLabel.textContent = `(${tag})`;
+    const probe = clip.probe || {};
+    const tag = (probe.width || 0) >= 3840 ? "4K -> 480p proxy" : `${probe.height || 720}p -> 480p proxy`;
+    if (previewLabel) previewLabel.textContent = `(${tag})`;
     videoPlayer.onloadedmetadata = () => {
-      if (clip.start_sec != null) videoPlayer.currentTime = clip.start_sec;
+      if (clip.start_sec != null) {
+        videoPlayer.currentTime = Number(clip.start_sec);
+      }
     };
+    if (videoPlayer.readyState > 0 && clip.start_sec != null) {
+      videoPlayer.currentTime = Number(clip.start_sec);
+    }
   } else {
-    previewLabel.textContent = "(building 480p proxy...)";
+    if (previewLabel) previewLabel.textContent = "(building 480p proxy...)";
   }
+  applyMonitorAspect(clip);
   updateCropBoxOverlay();
 }
 
+function ensureStabStatusEl() {
+  let el = document.getElementById("stabStatusBanner");
+  if (!el && inspectorBody) {
+    el = document.createElement("div");
+    el.id = "stabStatusBanner";
+    el.className = "meta";
+    el.style.marginTop = "8px";
+    el.style.padding = "6px 8px";
+    el.style.borderRadius = "6px";
+    el.style.border = "1px solid var(--border)";
+    el.style.background = "var(--bg)";
+    inspectorBody.appendChild(el);
+  }
+  if (el) {
+    el.style.display = state.stabStatus ? "block" : "none";
+    el.textContent = state.stabStatus;
+  }
+}
+
 function renderInspector() {
-  modeBadge.textContent = computeExportMode();
+  if (modeBadge) modeBadge.textContent = computeExportMode();
   const clip = selectedClip();
   if (!clip) {
-    inspectorEmpty.style.display = "block";
-    inspectorBody.style.display = "none";
+    if (inspectorEmpty) inspectorEmpty.style.display = "block";
+    if (inspectorBody) inspectorBody.style.display = "none";
     return;
   }
-  inspectorEmpty.style.display = "none";
-  inspectorBody.style.display = "block";
+  if (inspectorEmpty) inspectorEmpty.style.display = "none";
+  if (inspectorBody) inspectorBody.style.display = "block";
 
-  inspFile.textContent = `${clip.source_path} (${clip.probe.width}x${clip.probe.height})`;
-  inspStart.value = clip.start_sec ?? 0;
-  inspEnd.value = clip.end_sec ?? Number(clip.probe.duration || 0).toFixed(2);
-  inspSpeed.value = clip.speed ?? 1.0;
-  inspVolume.value = clip.volume ?? 1.0;
-  inspMute.checked = Boolean(clip.muted);
-  inspTransition.value = clip.transition || "none";
-  inspTransDur.value = clip.transition_sec ?? 0.5;
+  const probe = clip.probe || {};
+  if (inspFile) {
+    inspFile.textContent = `${clip.source_path} (${probe.width || "?"}x${probe.height || "?"})`;
+  }
+  if (inspStart) inspStart.value = clip.start_sec ?? 0;
+  if (inspEnd) inspEnd.value = clip.end_sec ?? Number(probe.duration || 0).toFixed(2);
+  if (inspSpeed) inspSpeed.value = clip.speed ?? 1.0;
+  if (inspVolume) inspVolume.value = clip.volume ?? 1.0;
+  if (inspMute) inspMute.checked = Boolean(clip.muted);
+  if (inspTransition) inspTransition.value = clip.transition || "none";
+  if (inspTransDur) inspTransDur.value = clip.transition_sec ?? 0.5;
 
   const c = clip.crop || { x: 0, y: 0, w: 1, h: 1 };
-  cropX.value = Math.round(c.x * 100);
-  cropY.value = Math.round(c.y * 100);
-  cropW.value = Math.round(c.w * 100);
-  cropH.value = Math.round(c.h * 100);
+  if (cropX) cropX.value = Math.round((c.x || 0) * 100);
+  if (cropY) cropY.value = Math.round((c.y || 0) * 100);
+  if (cropW) cropW.value = Math.round((c.w ?? 1) * 100);
+  if (cropH) cropH.value = Math.round((c.h ?? 1) * 100);
+
+  ensureStabStatusEl();
 }
 
 function renderTimeline() {
+  if (!timelineTrack || !clipCount) return;
   clipCount.textContent = String(state.clips.length);
   if (state.clips.length === 0) {
     timelineTrack.innerHTML = `<div class="meta">Add imported footage to the timeline to cut, trim, stitch, and export.</div>`;
@@ -377,17 +468,18 @@ function renderTimeline() {
   timelineTrack.innerHTML = state.clips
     .map((clip, idx) => {
       const sel = idx === state.selectedIdx ? "selected" : "";
-      const total = Math.max(0.2, Number(clip.probe.duration || 10));
+      const probe = clip.probe || {};
+      const total = Math.max(0.2, Number(probe.duration || 10));
       const s = Math.max(0, Number(clip.start_sec ?? 0));
-      const e = Math.min(total, Number(clip.end_sec ?? total));
+      const e = clip.end_sec != null ? Math.min(total, Number(clip.end_sec)) : total;
       const activeDur = Math.max(0.1, e - s);
-      const widthPx = Math.max(145, Math.min(460, Math.round(activeDur * 18)));
+      const widthPx = Math.max(155, Math.min(460, Math.round(activeDur * 18)));
       const badges = [`${s.toFixed(1)}s–${e.toFixed(1)}s`, `${activeDur.toFixed(1)}s`];
       if (clip.transition && clip.transition !== "none" && idx > 0) badges.push(clip.transition);
       if (isCropped(clip.crop)) badges.push("crop");
       if (clip.speed !== 1) badges.push(`${clip.speed}x`);
       if (clip.muted) badges.push("muted");
-      const name = clip.source_path.split("/").pop();
+      const name = (clip.source_path || "").split("/").pop();
       return `
         <div class="tl-clip ${sel}" style="width: ${widthPx}px;" onclick="selectClip(${idx})">
           <div class="trim-handle start" title="Drag left/right to trim start" onpointerdown="startTrimDrag(event, ${idx}, 'start')">[</div>
@@ -412,20 +504,20 @@ window.selectClip = (idx) => {
   loadSelectedClipIntoMonitor();
 };
 
-// Direct drag on [ or ] timeline handles to trim start or end point
 let trimDrag = null;
 window.startTrimDrag = (e, idx, edge) => {
   e.stopPropagation();
   const clip = state.clips[idx];
   if (!clip) return;
   state.selectedIdx = idx;
+  const maxDur = Math.max(0.2, Number((clip.probe && clip.probe.duration) || 10));
   trimDrag = {
     idx,
     edge,
     startX: e.clientX,
     origStart: Number(clip.start_sec ?? 0),
-    origEnd: Number(clip.end_sec ?? clip.probe.duration ?? 10),
-    maxDur: Math.max(0.2, Number(clip.probe.duration || 10)),
+    origEnd: Number(clip.end_sec ?? maxDur),
+    maxDur,
   };
   e.target.setPointerCapture(e.pointerId);
 };
@@ -436,9 +528,13 @@ window.addEventListener("pointermove", (e) => {
   if (!clip) return;
   const deltaSec = (e.clientX - trimDrag.startX) / 18;
   if (trimDrag.edge === "start") {
-    clip.start_sec = Number(Math.max(0, Math.min(trimDrag.origEnd - 0.2, trimDrag.origStart + deltaSec)).toFixed(2));
+    clip.start_sec = Number(
+      Math.max(0, Math.min(trimDrag.origEnd - 0.2, trimDrag.origStart + deltaSec)).toFixed(2)
+    );
   } else {
-    clip.end_sec = Number(Math.max(trimDrag.origStart + 0.2, Math.min(trimDrag.maxDur, trimDrag.origEnd + deltaSec)).toFixed(2));
+    clip.end_sec = Number(
+      Math.max(trimDrag.origStart + 0.2, Math.min(trimDrag.maxDur, trimDrag.origEnd + deltaSec)).toFixed(2)
+    );
   }
   renderTimeline();
 });
@@ -447,7 +543,8 @@ window.addEventListener("pointerup", () => {
   if (trimDrag) {
     const clip = state.clips[trimDrag.idx];
     if (clip && videoPlayer.readyState > 0) {
-      videoPlayer.currentTime = trimDrag.edge === "start" ? (clip.start_sec ?? 0) : Math.max(0, (clip.end_sec ?? 1) - 0.2);
+      videoPlayer.currentTime =
+        trimDrag.edge === "start" ? Number(clip.start_sec ?? 0) : Math.max(0, Number(clip.end_sec ?? 1) - 0.2);
     }
     trimDrag = null;
   }
@@ -456,9 +553,9 @@ window.addEventListener("pointerup", () => {
 videoPlayer.addEventListener("timeupdate", () => {
   const cur = videoPlayer.currentTime || 0;
   const dur = videoPlayer.duration || 0;
-  timecodeLabel.textContent = `${cur.toFixed(2)}s / ${dur.toFixed(2)}s`;
+  if (timecodeLabel) timecodeLabel.textContent = `${cur.toFixed(2)}s / ${dur.toFixed(2)}s`;
   const clip = selectedClip();
-  if (clip && clip.end_sec != null && cur >= clip.end_sec && !videoPlayer.paused) {
+  if (clip && clip.end_sec != null && cur >= Number(clip.end_sec) && !videoPlayer.paused) {
     videoPlayer.pause();
   }
 });
@@ -485,26 +582,31 @@ document.getElementById("clearCacheBtn").addEventListener("click", async () => {
 document.getElementById("setInBtn").addEventListener("click", () => {
   const clip = selectedClip();
   if (!clip) return;
-  clip.start_sec = Number(videoPlayer.currentTime.toFixed(2));
+  const t = Number(videoPlayer.currentTime.toFixed(2));
+  const endLimit = clip.end_sec != null ? Number(clip.end_sec) - 0.2 : t + 1000;
+  clip.start_sec = Math.max(0, Math.min(endLimit, t));
   renderTimeline();
+  log(`Set clip #${state.selectedIdx + 1} start to ${clip.start_sec.toFixed(2)}s`);
 });
 
 document.getElementById("setOutBtn").addEventListener("click", () => {
   const clip = selectedClip();
   if (!clip) return;
-  clip.end_sec = Number(videoPlayer.currentTime.toFixed(2));
+  const t = Number(videoPlayer.currentTime.toFixed(2));
+  const startLimit = Number(clip.start_sec ?? 0) + 0.2;
+  clip.end_sec = Math.max(startLimit, t);
   renderTimeline();
+  log(`Set clip #${state.selectedIdx + 1} end to ${clip.end_sec.toFixed(2)}s`);
 });
 
-// Cut clip in place at current playhead into two timeline segments
 document.getElementById("cutInPlaceBtn").addEventListener("click", () => {
   const clip = selectedClip();
   if (!clip) return;
   const t = Number(videoPlayer.currentTime.toFixed(2));
   const minT = Number(clip.start_sec ?? 0);
-  const maxT = Number(clip.end_sec ?? clip.probe.duration ?? 0);
+  const maxT = Number(clip.end_sec ?? (clip.probe && clip.probe.duration) ?? 0);
   if (t <= minT + 0.1 || t >= maxT - 0.1) {
-    log("Move playhead inside the selected clip to cut in place.");
+    log("Move playhead inside the selected clip before tapping Cut at Playhead.");
     return;
   }
   const rightPart = JSON.parse(JSON.stringify(clip));
@@ -512,14 +614,25 @@ document.getElementById("cutInPlaceBtn").addEventListener("click", () => {
   rightPart.start_sec = t;
   rightPart.transition = "none";
   state.clips.splice(state.selectedIdx + 1, 0, rightPart);
+  state.selectedIdx += 1;
   renderTimeline();
-  log(`Cut clip #${state.selectedIdx + 1} in place at ${t.toFixed(2)}s`);
+  loadSelectedClipIntoMonitor();
+  log(`Cut clip in place at ${t.toFixed(2)}s → two segments created.`);
 });
 
 document.getElementById("toggleCropBtn").addEventListener("click", () => {
   state.cropOverlayVisible = !state.cropOverlayVisible;
   updateCropBoxOverlay();
 });
+
+const aspectBtn = document.getElementById("toggleAspectBtn");
+if (aspectBtn) {
+  aspectBtn.addEventListener("click", () => {
+    const order = ["auto", "16:9", "9:16"];
+    aspectMode = order[(order.indexOf(aspectMode) + 1) % order.length];
+    applyMonitorAspect(selectedClip());
+  });
+}
 
 function syncCropFromSliders() {
   const clip = selectedClip();
@@ -534,7 +647,9 @@ function syncCropFromSliders() {
   renderTimeline();
 }
 
-[cropX, cropY, cropW, cropH].forEach((el) => el.addEventListener("input", syncCropFromSliders));
+[cropX, cropY, cropW, cropH].forEach((el) => {
+  if (el) el.addEventListener("input", syncCropFromSliders);
+});
 
 document.getElementById("resetCropBtn").addEventListener("click", () => {
   const clip = selectedClip();
@@ -546,31 +661,53 @@ document.getElementById("resetCropBtn").addEventListener("click", () => {
 
 inspStart.addEventListener("change", () => {
   const c = selectedClip();
-  if (c) { c.start_sec = inspStart.value === "" ? 0 : Number(inspStart.value); renderTimeline(); }
+  if (c) {
+    c.start_sec = inspStart.value === "" ? 0 : Math.max(0, Number(inspStart.value));
+    renderTimeline();
+  }
 });
 inspEnd.addEventListener("change", () => {
   const c = selectedClip();
-  if (c) { c.end_sec = inspEnd.value === "" ? Number(c.probe.duration) : Number(inspEnd.value); renderTimeline(); }
+  if (c) {
+    const dur = Number((c.probe && c.probe.duration) || 0);
+    c.end_sec = inspEnd.value === "" ? dur : Math.max(Number(c.start_sec ?? 0) + 0.1, Number(inspEnd.value));
+    renderTimeline();
+  }
 });
 inspSpeed.addEventListener("change", () => {
   const c = selectedClip();
-  if (c) { c.speed = Math.max(0.25, Number(inspSpeed.value) || 1); renderTimeline(); }
+  if (c) {
+    c.speed = Math.max(0.25, Math.min(4, Number(inspSpeed.value) || 1));
+    renderTimeline();
+  }
 });
 inspVolume.addEventListener("change", () => {
   const c = selectedClip();
-  if (c) { c.volume = Math.max(0, Math.min(2, Number(inspVolume.value) || 1)); renderTimeline(); }
+  if (c) {
+    c.volume = Math.max(0, Math.min(2, Number(inspVolume.value) || 1));
+    renderTimeline();
+  }
 });
 inspMute.addEventListener("change", () => {
   const c = selectedClip();
-  if (c) { c.muted = inspMute.checked; renderTimeline(); }
+  if (c) {
+    c.muted = inspMute.checked;
+    renderTimeline();
+  }
 });
 inspTransition.addEventListener("change", () => {
   const c = selectedClip();
-  if (c) { c.transition = inspTransition.value; renderTimeline(); }
+  if (c) {
+    c.transition = inspTransition.value;
+    renderTimeline();
+  }
 });
 inspTransDur.addEventListener("change", () => {
   const c = selectedClip();
-  if (c) { c.transition_sec = Math.max(0.1, Number(inspTransDur.value) || 0.5); renderTimeline(); }
+  if (c) {
+    c.transition_sec = Math.max(0.1, Number(inspTransDur.value) || 0.5);
+    renderTimeline();
+  }
 });
 
 document.getElementById("moveLeftBtn").addEventListener("click", () => {
@@ -601,28 +738,51 @@ document.getElementById("deleteClipBtn").addEventListener("click", () => {
 document.getElementById("stabilizeBtn").addEventListener("click", async () => {
   const clip = selectedClip();
   if (!clip) return;
-  log(`Running two-pass stabilization on ${clip.source_path.split("/").pop()}...`);
+  const shortName = (clip.source_path || "").split("/").pop();
+  state.stabStatus = `Stabilizing ${shortName} — starting two-pass analysis (0s)...`;
+  ensureStabStatusEl();
+  log(`Running two-pass stabilization on ${shortName}...`);
+
   const res = await apiPost("/api/stabilize", { path: clip.source_path });
   if (!res.ok) {
+    state.stabStatus = `Stabilization error: ${res.error}`;
+    ensureStabStatusEl();
     log(`Stabilize error: ${res.error}`);
     return;
   }
-  pollJob(res.job_id, async (err) => {
-    if (err) {
-      log(`Stabilize failed: ${err}`);
-      return;
+
+  pollJob(
+    res.job_id,
+    async (err, job) => {
+      if (err) {
+        state.stabStatus = `Stabilization failed: ${err}`;
+        ensureStabStatusEl();
+        log(`Stabilize failed: ${err}`);
+        return;
+      }
+      const outPath = (job && job.output) || res.output;
+      state.stabStatus = `Stabilization complete! Saved: ${(outPath || "").split("/").pop()}`;
+      ensureStabStatusEl();
+      log(`Stabilization completed: ${outPath}`);
+      if (outPath) {
+        const probeRes = await apiPost("/api/probe", { path: outPath });
+        if (probeRes.ok) {
+          clip.source_path = outPath;
+          clip.probe = probeRes.probe || clip.probe;
+          clip.proxy_ready = Boolean(probeRes.proxy_ready);
+          clip.proxy_url = probeRes.proxy_url;
+          renderTimeline();
+          loadSelectedClipIntoMonitor();
+        }
+      }
+    },
+    (job, ticks) => {
+      const pct = job && typeof job.progress === "number" ? ` (${Math.round(job.progress)}%)` : "";
+      const detail = job && job.message ? ` — ${job.message}` : "";
+      state.stabStatus = `Stabilizing ${shortName}${pct}${detail} [${ticks}s elapsed]`;
+      ensureStabStatusEl();
     }
-    log(`Stabilized file saved: ${res.output}`);
-    const probeRes = await apiPost("/api/probe", { path: res.output });
-    if (probeRes.ok) {
-      clip.source_path = res.output;
-      clip.probe = probeRes.probe;
-      clip.proxy_ready = Boolean(probeRes.proxy_ready);
-      clip.proxy_url = probeRes.proxy_url;
-      renderTimeline();
-      loadSelectedClipIntoMonitor();
-    }
-  });
+  );
 });
 
 document.getElementById("saveProjectBtn").addEventListener("click", () => {
@@ -682,15 +842,16 @@ document.getElementById("exportBtn").addEventListener("click", async () => {
     return;
   }
   log(`Export started (${res.mode}) -> ${res.output}`);
-  pollJob(res.job_id, (err) => {
+  pollJob(res.job_id, (err, job) => {
     if (err) {
       log(`Export failed: ${err}`);
       return;
     }
-    log(`Export finished! Saved at ${res.output}`);
+    const outFile = (job && job.output) || res.output;
+    log(`Export finished! Saved at ${outFile}`);
     if (res.export_url) {
       videoPlayer.src = res.export_url;
-      previewLabel.textContent = "(previewing final export)";
+      if (previewLabel) previewLabel.textContent = "(previewing final export)";
     }
   });
 });
@@ -718,41 +879,10 @@ cropBox.addEventListener("pointermove", (e) => {
   updateCropBoxOverlay();
   renderInspector();
 });
-cropBox.addEventListener("pointerup", () => { dragging = false; });
+cropBox.addEventListener("pointerup", () => {
+  dragging = false;
+});
 
 refreshStatus();
 renderFootageBin();
 renderTimeline();
-
-function isPortraitProbe(probe) {
-  if (!probe) return false;
-  const rot = Math.abs(Number(probe.rotation || 0)) % 360;
-  if (rot === 90 || rot === 270) return Number(probe.width || 0) > Number(probe.height || 0);
-  return Number(probe.height || 0) > Number(probe.width || 0);
-}
-
-let aspectMode = "auto";
-function applyMonitorAspect(clip) {
-  const btn = document.getElementById("toggleAspectBtn");
-  if (btn) btn.textContent = `Aspect: ${aspectMode.toUpperCase()}`;
-  const wrap = document.getElementById("monitorWrap");
-  if (!wrap) return;
-  const portrait = aspectMode === "9:16" || (aspectMode === "auto" && clip && isPortraitProbe(clip.probe));
-  if (portrait) {
-    wrap.style.aspectRatio = "9 / 16";
-    wrap.style.maxWidth = "220px";
-  } else {
-    wrap.style.aspectRatio = "16 / 9";
-    wrap.style.maxWidth = "100%";
-  }
-}
-
-const aspectBtn = document.getElementById("toggleAspectBtn");
-if (aspectBtn) {
-  aspectBtn.addEventListener("click", () => {
-    const order = ["auto", "16:9", "9:16"];
-    aspectMode = order[(order.indexOf(aspectMode) + 1) % order.length];
-    const current = typeof selectedClip === "function" ? selectedClip() : null;
-    applyMonitorAspect(current);
-  });
-}
