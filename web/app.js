@@ -789,6 +789,7 @@ document.getElementById("stabilizeBtn").addEventListener("click", async () => {
       }
       const outPath = (job && job.output) || res.output;
       state.stabStatus = `Stabilization complete! Saved: ${(outPath || "").split("/").pop()}`;
+      refreshExportsShelf();
       ensureStabStatusEl();
       log(`Stabilization completed: ${outPath}`);
       if (outPath) {
@@ -892,6 +893,7 @@ document.getElementById("exportBtn").addEventListener("click", async () => {
       }
       const outFile = (job && job.output) || res.output;
       log(`Export finished! Saved at ${outFile}`);
+      refreshExportsShelf();
       if (res.export_url) {
         videoPlayer.src = res.export_url;
         if (previewLabel) previewLabel.textContent = "(previewing final export)";
@@ -937,3 +939,36 @@ cropBox.addEventListener("pointerup", () => {
 refreshStatus();
 renderFootageBin();
 renderTimeline();
+
+
+async function refreshExportsShelf() {
+  const shelf = document.getElementById("exportsShelf");
+  if (!shelf) return;
+  try {
+    const res = await apiGet("/api/exports");
+    const items = (res && res.ok && Array.isArray(res.files)) ? res.files : [];
+    if (!items.length) {
+      shelf.innerHTML = '<span class="meta">No rendered files in exports/ yet.</span>';
+      return;
+    }
+    shelf.innerHTML = "";
+    for (const item of items) {
+      const chip = document.createElement("div");
+      chip.className = "export-chip";
+      const mb = item.size_bytes ? `${(item.size_bytes / (1024 * 1024)).toFixed(1)} MB` : "";
+      const label = document.createElement("span");
+      label.textContent = `${item.name}${mb ? ` (${mb})` : ""}`;
+      const btn = document.createElement("button");
+      btn.className = "secondary";
+      btn.textContent = "Add";
+      btn.onclick = () => addClipByPath(item.path);
+      chip.appendChild(label);
+      chip.appendChild(btn);
+      shelf.appendChild(chip);
+    }
+  } catch (err) {
+    shelf.innerHTML = `<span class="meta">Could not list exports/: ${err.message}</span>`;
+  }
+}
+
+document.getElementById("refreshExportsBtn")?.addEventListener("click", refreshExportsShelf);

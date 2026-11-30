@@ -44,6 +44,33 @@
       margin-bottom: 12px;
     }
     @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+    @media (min-width: 1200px) {
+      .grid { grid-template-columns: 1.4fr 1fr; gap: 16px; }
+      .monitor-wrap { max-height: 440px; }
+      pre { max-height: 180px; }
+    }
+    .exports-shelf {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 6px 2px 2px;
+      margin-top: 6px;
+    }
+    .export-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      white-space: nowrap;
+    }
+    .export-chip button {
+      padding: 3px 8px;
+      font-size: 0.74rem;
+    }
     .panel {
       background: var(--panel);
       border: 1px solid var(--border);
@@ -327,6 +354,10 @@
     <div class="row">
       <input id="exportNameInput" type="text" value="final_edit.mp4" />
       <button id="exportBtn">Export Video</button>
+      <button class="secondary" id="refreshExportsBtn">Refresh Exports</button>
+    </div>
+    <div class="exports-shelf" id="exportsShelf">
+      <span class="meta">Tap "Refresh Exports" to load completed *_stabilized.mp4 or exported videos.</span>
     </div>
     <div class="timeline-track" id="timelineTrack">
       <div class="meta">Add imported footage to the timeline to cut, trim, stitch, and export.</div>

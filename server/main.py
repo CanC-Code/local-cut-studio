@@ -169,6 +169,28 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             self._stream_video_file(PROXIES_DIR / name)
             return
 
+        if path == "/api/exports":
+            items = []
+            if EXPORTS_DIR.exists():
+                exts = {".mp4", ".mov", ".mkv", ".webm", ".avi"}
+                files = [
+                    p for p in EXPORTS_DIR.iterdir()
+                    if p.is_file() and p.suffix.lower() in exts
+                ]
+                files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+                for p in files[:25]:
+                    st = p.stat()
+                    items.append(
+                        {
+                            "name": p.name,
+                            "path": str(p.resolve()),
+                            "size_bytes": st.st_size,
+                            "mtime": st.st_mtime,
+                        }
+                    )
+            self._send_json({"ok": True, "files": items})
+            return
+
         if path.startswith("/media/export/"):
             name = Path(unquote(path.split("/media/export/", 1)[1])).name
             self._stream_video_file(EXPORTS_DIR / name)
