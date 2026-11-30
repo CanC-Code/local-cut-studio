@@ -31,15 +31,15 @@
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       margin-bottom: 12px;
     }
-    h1 { margin: 0; font-size: 1.25rem; }
-    .pill-row { display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.78rem; color: var(--muted); }
-    .pill { background: var(--panel); border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; }
+    h1 { margin: 0; font-size: 1.2rem; }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.76rem; color: var(--muted); }
+    .pill { background: var(--panel); border: 1px solid var(--border); border-radius: 999px; padding: 3px 9px; }
     .grid {
       display: grid;
-      grid-template-columns: 1.35fr 1fr;
+      grid-template-columns: 1.25fr 1fr;
       gap: 12px;
       margin-bottom: 12px;
     }
@@ -67,6 +67,8 @@
       border-radius: 6px;
       overflow: hidden;
       aspect-ratio: 16 / 9;
+      max-height: 340px;
+      margin: 0 auto;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -82,16 +84,24 @@
     }
     .crop-box.active { display: block; }
     .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+    .slider-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 12px;
+      margin-top: 8px;
+    }
+    .slider-cell { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.8rem; color: var(--muted); }
+    .slider-cell input[type="range"] { width: 92px; }
     input, select, button {
       background: var(--bg);
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 6px;
       padding: 7px 10px;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
     }
-    input[type="text"] { flex: 1; min-width: 140px; }
-    input[type="number"] { width: 78px; }
+    input[type="text"] { flex: 1; min-width: 130px; }
+    input[type="number"] { width: 76px; }
     input[type="range"] { padding: 0; accent-color: var(--accent); }
     button {
       background: var(--accent);
@@ -146,8 +156,9 @@
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 6px;
-      min-height: 98px;
+      min-height: 96px;
       align-items: stretch;
+      margin-top: 8px;
     }
     .tl-clip {
       position: relative;
@@ -167,14 +178,14 @@
       position: absolute;
       top: 0;
       bottom: 0;
-      width: 10px;
+      width: 12px;
       background: rgba(245, 158, 11, 0.35);
       cursor: ew-resize;
       touch-action: none;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 0.65rem;
+      font-size: 0.7rem;
       color: #fde68a;
     }
     .trim-handle.start { left: 0; border-radius: 4px 0 0 4px; border-right: 1px solid var(--warn); }
@@ -212,9 +223,11 @@
       <button id="pickFileBtn">Select Video File</button>
       <input id="nativeFileInput" type="file" accept="video/*" style="display: none;" />
       <button class="secondary" id="toggleBrowseBtn">Browse Server Folders</button>
-      <input id="clipPathInput" type="text" placeholder="Or paste/type local path..." />
-      <button class="secondary" id="addClipBtn">Add Path</button>
       <button class="secondary" id="clearCacheBtn">Clean Cache</button>
+    </div>
+    <div class="row">
+      <input id="clipPathInput" type="text" placeholder="Or paste/type local video path..." />
+      <button class="secondary" id="addClipBtn">Add Path</button>
     </div>
     <div class="browser-box" id="browserBox"></div>
   </div>
@@ -229,10 +242,10 @@
   <div class="grid">
     <div class="panel" style="margin-bottom: 0;">
       <div class="panel-title">
-        <span>Preview Monitor <span id="previewLabel" class="meta">(480p proxy playback)</span></span>
+        <span>Preview Monitor <span id="previewLabel" class="meta">(480p proxy)</span></span>
         <span id="timecodeLabel" class="meta">0.00s / 0.00s</span>
       </div>
-      <div class="monitor-wrap" id="monitorWrap" style="max-height: 340px; margin: 0 auto;">
+      <div class="monitor-wrap" id="monitorWrap">
         <video id="videoPlayer" controls playsinline></video>
         <div class="crop-box" id="cropBox"></div>
       </div>
@@ -240,6 +253,8 @@
         <button class="warn" id="cutInPlaceBtn">Cut at Playhead</button>
         <button class="secondary" id="setInBtn">Mark Start</button>
         <button class="secondary" id="setOutBtn">Mark End</button>
+      </div>
+      <div class="row">
         <button class="secondary" id="toggleCropBtn">Crop Box</button>
         <button class="secondary" id="toggleAspectBtn">Aspect: Auto</button>
       </div>
@@ -261,6 +276,8 @@
         <div class="row">
           <label class="meta">Vol: <input id="inspVolume" type="number" step="0.1" min="0" max="2" value="1" /></label>
           <label class="meta"><input id="inspMute" type="checkbox" /> Mute</label>
+        </div>
+        <div class="row">
           <label class="meta">Transition:
             <select id="inspTransition">
               <option value="none">None (Cut)</option>
@@ -273,18 +290,20 @@
           </label>
           <label class="meta">Sec: <input id="inspTransDur" type="number" step="0.1" min="0.1" max="3" value="0.5" /></label>
         </div>
-        <div class="row">
-          <label class="meta">X%: <input id="cropX" type="range" min="0" max="80" value="0" /></label>
-          <label class="meta">Y%: <input id="cropY" type="range" min="0" max="80" value="0" /></label>
-          <label class="meta">W%: <input id="cropW" type="range" min="20" max="100" value="100" /></label>
-          <label class="meta">H%: <input id="cropH" type="range" min="20" max="100" value="100" /></label>
-          <button class="secondary" id="resetCropBtn">Reset</button>
+        <div class="slider-grid">
+          <label class="slider-cell"><span>Crop X%</span><input id="cropX" type="range" min="0" max="80" value="0" /></label>
+          <label class="slider-cell"><span>Crop Y%</span><input id="cropY" type="range" min="0" max="80" value="0" /></label>
+          <label class="slider-cell"><span>Crop W%</span><input id="cropW" type="range" min="20" max="100" value="100" /></label>
+          <label class="slider-cell"><span>Crop H%</span><input id="cropH" type="range" min="20" max="100" value="100" /></label>
         </div>
         <div class="row">
+          <button class="secondary" id="resetCropBtn">Reset Crop</button>
           <button class="secondary" id="moveLeftBtn">&lt; Left</button>
           <button class="secondary" id="moveRightBtn">Right &gt;</button>
+        </div>
+        <div class="row">
           <button class="secondary" id="stabilizeBtn">Stabilize</button>
-          <button class="danger" id="deleteClipBtn">Delete</button>
+          <button class="danger" id="deleteClipBtn">Delete Clip</button>
         </div>
       </div>
     </div>
@@ -293,19 +312,21 @@
   <div class="panel">
     <div class="panel-title">
       <span>Timeline (<span id="clipCount">0</span> clips · drag [ or ] handles to trim)</span>
-      <div class="row" style="margin-top: 0;">
-        <button class="secondary" id="saveProjectBtn">Save EDL</button>
-        <button class="secondary" id="loadProjectBtn">Load EDL</button>
-        <input id="loadEdlFile" type="file" accept=".json,application/json" style="display: none;" />
-        <select id="targetResSelect">
-          <option value="1920x1080">1080p (1920x1080)</option>
-          <option value="3840x2160">4K (3840x2160)</option>
-          <option value="1080x1920">Vertical 1080p (1080x1920)</option>
-          <option value="2160x3840">Vertical 4K (2160x3840)</option>
-        </select>
-        <input id="exportNameInput" type="text" value="final_edit.mp4" style="max-width: 150px;" />
-        <button id="exportBtn">Export Video</button>
-      </div>
+    </div>
+    <div class="row" style="margin-top: 0;">
+      <button class="secondary" id="saveProjectBtn">Save EDL</button>
+      <button class="secondary" id="loadProjectBtn">Load EDL</button>
+      <input id="loadEdlFile" type="file" accept=".json,application/json" style="display: none;" />
+      <select id="targetResSelect">
+        <option value="1920x1080">1080p (1920x1080)</option>
+        <option value="3840x2160">4K (3840x2160)</option>
+        <option value="1080x1920">Vertical 1080p (1080x1920)</option>
+        <option value="2160x3840">Vertical 4K (2160x3840)</option>
+      </select>
+    </div>
+    <div class="row">
+      <input id="exportNameInput" type="text" value="final_edit.mp4" />
+      <button id="exportBtn">Export Video</button>
     </div>
     <div class="timeline-track" id="timelineTrack">
       <div class="meta">Add imported footage to the timeline to cut, trim, stitch, and export.</div>

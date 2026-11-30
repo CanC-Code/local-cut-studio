@@ -315,6 +315,28 @@ function updateCropBoxOverlay() {
   cropBox.style.height = `${c.h * 100}%`;
 }
 
+
+function isPortraitProbe(probe) {
+  if (!probe) return false;
+  const rot = Math.abs(Number(probe.rotation || 0)) % 360;
+  if (rot === 90 || rot === 270) return Number(probe.width || 0) > Number(probe.height || 0);
+  return Number(probe.height || 0) > Number(probe.width || 0);
+}
+
+let aspectMode = "auto";
+function applyMonitorAspect(clip) {
+  const btn = document.getElementById("toggleAspectBtn");
+  if (btn) btn.textContent = `Aspect: ${aspectMode.toUpperCase()}`;
+  const portrait = aspectMode === "9:16" || (aspectMode === "auto" && clip && isPortraitProbe(clip.probe));
+  if (portrait) {
+    monitorWrap.style.aspectRatio = "9 / 16";
+    monitorWrap.style.maxWidth = "220px";
+  } else {
+    monitorWrap.style.aspectRatio = "16 / 9";
+    monitorWrap.style.maxWidth = "100%";
+  }
+}
+
 function loadSelectedClipIntoMonitor() {
   const clip = selectedClip();
   if (!clip) {
@@ -336,6 +358,7 @@ function loadSelectedClipIntoMonitor() {
   } else {
     previewLabel.textContent = "(building 480p proxy...)";
   }
+  applyMonitorAspect(clip);
   updateCropBoxOverlay();
 }
 
@@ -723,6 +746,11 @@ cropBox.addEventListener("pointerup", () => { dragging = false; });
 
 let aspectMode = "auto";
 document.getElementById("toggleAspectBtn").addEventListener("click", () => {
+  const order = ["auto", "16:9", "9:16"];
+  aspectMode = order[(order.indexOf(aspectMode) + 1) % order.length];
+  applyMonitorAspect(selectedClip());
+});
+void (function _unused() {
   const order = ["auto", "16:9", "9:16"];
   aspectMode = order[(order.indexOf(aspectMode) + 1) % order.length];
   document.getElementById("toggleAspectBtn").textContent = `Aspect: ${aspectMode.toUpperCase()}`;
