@@ -346,7 +346,7 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json({"ok": True, "path": str(dest)})
             return
 
-                self._send_json({"ok": False, "error": "Unknown endpoint"}, status=404)
+        self._send_json({"ok": False, "error": "Unknown endpoint"}, status=404)
 
 
 class ThreadingTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
