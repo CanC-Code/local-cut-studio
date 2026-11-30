@@ -9,6 +9,7 @@ from edl_compiler import (
     ClipSegment,
     build_stabilize_pass1_command,
     build_stabilize_pass2_command,
+    build_filtered_concat_command,
     build_stream_copy_concat_command,
     can_stream_copy_stitch,
     probe_media,
@@ -152,12 +153,16 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                 self._send_json({"ok": True, "mode": "lossless_copy", "job_id": job.id, "output": str(out_path)})
                 return
 
+            cmd = build_filtered_concat_command(segments, probes, out_path, ENCODER_PROFILE)
+            job = JOB_QUEUE.submit("filtered_stitch", cmd, cwd=CACHE_DIR)
             self._send_json(
                 {
-                    "ok": False,
-                    "error": "Clips require re-encoding (mixed streams, speed, or stabilization); use /api/stabilize or filter render next.",
-                },
-                status=400,
+                    "ok": True,
+                    "mode": "filtered_encode",
+                    "encoder": ENCODER_PROFILE.name,
+                    "job_id": job.id,
+                    "output": str(out_path),
+                }
             )
             return
 
