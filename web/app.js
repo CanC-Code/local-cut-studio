@@ -739,9 +739,12 @@ document.getElementById("stabilizeBtn").addEventListener("click", async () => {
   const clip = selectedClip();
   if (!clip) return;
   const shortName = (clip.source_path || "").split("/").pop();
-  state.stabStatus = `Stabilizing ${shortName} — starting two-pass analysis (0s)...`;
+  const clipDur = Math.max(1, Number((clip.probe && clip.probe.duration) || 30));
+  const estTotalSec = Math.max(10, Math.round(clipDur * 2.0));
+
+  state.stabStatus = `Stabilizing ${shortName} — Pass 1/2 starting (est. ~${estTotalSec}s total)...`;
   ensureStabStatusEl();
-  log(`Running two-pass stabilization on ${shortName}...`);
+  log(`Running two-pass stabilization on ${shortName} (est. ~${estTotalSec}s)...`);
 
   const res = await apiPost("/api/stabilize", { path: clip.source_path });
   if (!res.ok) {
@@ -777,9 +780,14 @@ document.getElementById("stabilizeBtn").addEventListener("click", async () => {
       }
     },
     (job, ticks) => {
-      const pct = job && typeof job.progress === "number" ? ` (${Math.round(job.progress)}%)` : "";
+      const hasBackendPct = job && typeof job.progress === "number";
+      const approxPct = hasBackendPct
+        ? Math.min(99, Math.round(job.progress))
+        : Math.min(99, Math.round((ticks / estTotalSec) * 100));
+      const estRem = Math.max(1, estTotalSec - ticks);
+      const passLabel = ticks <= estTotalSec * 0.45 ? "Pass 1/2: Motion detect" : "Pass 2/2: Smooth & encode";
       const detail = job && job.message ? ` — ${job.message}` : "";
-      state.stabStatus = `Stabilizing ${shortName}${pct}${detail} [${ticks}s elapsed]`;
+      state.stabStatus = `Stabilizing ${shortName} · ${approxPct}% (${passLabel})${detail} · ${ticks}s elapsed, ~${estRem}s left`;
       ensureStabStatusEl();
     }
   );
@@ -842,18 +850,35 @@ document.getElementById("exportBtn").addEventListener("click", async () => {
     return;
   }
   log(`Export started (${res.mode}) -> ${res.output}`);
-  pollJob(res.job_id, (err, job) => {
-    if (err) {
-      log(`Export failed: ${err}`);
-      return;
+  const totalSegDur = state.clips.reduce((acc, c) => {
+    const s = Number(c.start_sec ?? 0);
+    const e = c.end_sec != null ? Number(c.end_sec) : Number((c.probe && c.probe.duration) || 10);
+    return acc + Math.max(0.2, (e - s) / (c.speed || 1));
+  }, 0);
+  const estExportSec = Math.max(5, Math.round(totalSegDur * (res.mode && res.mode.includes("Lossless") ? 0.15 : 1.1)));
+
+  pollJob(
+    res.job_id,
+    (err, job) => {
+      if (err) {
+        log(`Export failed: ${err}`);
+        return;
+      }
+      const outFile = (job && job.output) || res.output;
+      log(`Export finished! Saved at ${outFile}`);
+      if (res.export_url) {
+        videoPlayer.src = res.export_url;
+        if (previewLabel) previewLabel.textContent = "(previewing final export)";
+      }
+    },
+    (job, ticks) => {
+      if (ticks % 5 === 0) {
+        const pct = Math.min(99, Math.round((ticks / estExportSec) * 100));
+        const rem = Math.max(1, estExportSec - ticks);
+        log(`Exporting... ${pct}% (${ticks}s elapsed, ~${rem}s left)`);
+      }
     }
-    const outFile = (job && job.output) || res.output;
-    log(`Export finished! Saved at ${outFile}`);
-    if (res.export_url) {
-      videoPlayer.src = res.export_url;
-      if (previewLabel) previewLabel.textContent = "(previewing final export)";
-    }
-  });
+  );
 });
 
 let dragging = false;
