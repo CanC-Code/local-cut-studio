@@ -98,7 +98,10 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                 if not chunk:
                     break
                 try:
-                    self.wfile.write(chunk)
+                    try:
+                        self.wfile.write(chunk)
+                    except (BrokenPipeError, ConnectionResetError):
+                        return
                 except BrokenPipeError:
                     break
                 remaining -= len(chunk)

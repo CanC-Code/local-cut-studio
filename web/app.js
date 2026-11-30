@@ -720,6 +720,30 @@ cropBox.addEventListener("pointermove", (e) => {
 });
 cropBox.addEventListener("pointerup", () => { dragging = false; });
 
+
+let aspectMode = "auto";
+document.getElementById("toggleAspectBtn").addEventListener("click", () => {
+  const order = ["auto", "16:9", "9:16"];
+  aspectMode = order[(order.indexOf(aspectMode) + 1) % order.length];
+  document.getElementById("toggleAspectBtn").textContent = `Aspect: ${aspectMode.toUpperCase()}`;
+  if (aspectMode === "16:9") {
+    monitorWrap.style.aspectRatio = "16 / 9";
+    monitorWrap.style.maxWidth = "100%";
+  } else if (aspectMode === "9:16") {
+    monitorWrap.style.aspectRatio = "9 / 16";
+    monitorWrap.style.maxWidth = "210px";
+  } else {
+    const clip = selectedClip();
+    if (clip && clip.probe && clip.probe.height > clip.probe.width) {
+      monitorWrap.style.aspectRatio = "9 / 16";
+      monitorWrap.style.maxWidth = "210px";
+    } else {
+      monitorWrap.style.aspectRatio = "16 / 9";
+      monitorWrap.style.maxWidth = "100%";
+    }
+  }
+});
+
 refreshStatus();
 renderFootageBin();
 renderTimeline();

@@ -232,7 +232,7 @@
         <span>Preview Monitor <span id="previewLabel" class="meta">(480p proxy playback)</span></span>
         <span id="timecodeLabel" class="meta">0.00s / 0.00s</span>
       </div>
-      <div class="monitor-wrap" id="monitorWrap">
+      <div class="monitor-wrap" id="monitorWrap" style="max-height: 340px; margin: 0 auto;">
         <video id="videoPlayer" controls playsinline></video>
         <div class="crop-box" id="cropBox"></div>
       </div>
@@ -241,6 +241,7 @@
         <button class="secondary" id="setInBtn">Mark Start</button>
         <button class="secondary" id="setOutBtn">Mark End</button>
         <button class="secondary" id="toggleCropBtn">Crop Box</button>
+        <button class="secondary" id="toggleAspectBtn">Aspect: Auto</button>
       </div>
     </div>
 
@@ -299,6 +300,8 @@
         <select id="targetResSelect">
           <option value="1920x1080">1080p (1920x1080)</option>
           <option value="3840x2160">4K (3840x2160)</option>
+          <option value="1080x1920">Vertical 1080p (1080x1920)</option>
+          <option value="2160x3840">Vertical 4K (2160x3840)</option>
         </select>
         <input id="exportNameInput" type="text" value="final_edit.mp4" style="max-width: 150px;" />
         <button id="exportBtn">Export Video</button>
