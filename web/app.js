@@ -120,21 +120,24 @@ function pollJob(jobId, onDone, onProgress = null) {
         return;
       }
       const job = res.job || {};
-      if (typeof onProgress === "function") {
-        onProgress(job, ticks);
-      }
       if (job.status === "completed") {
         clearInterval(timer);
         state.pollTimers.delete(jobId);
         onDone(null, job);
-      } else if (job.status === "failed") {
+        return;
+      }
+      if (job.status === "failed") {
         clearInterval(timer);
         state.pollTimers.delete(jobId);
         onDone(job.error || "Job failed", job);
+        return;
+      }
+      if (typeof onProgress === "function") {
+        onProgress(job, ticks);
       }
     } catch (err) {
       netErrors += 1;
-      if (netErrors >= 8) {
+      if (netErrors >= 25) {
         clearInterval(timer);
         state.pollTimers.delete(jobId);
         log(`Polling error after ${netErrors} retries: ${err.message}`);
@@ -763,9 +766,25 @@ document.getElementById("stabilizeBtn").addEventListener("click", async () => {
     res.job_id,
     async (err, job) => {
       if (err) {
-        state.stabStatus = `Stabilization failed: ${err}`;
+        const expectedOut = (clip.source_path || "")
+          .replace(/^.*\//, "/storage/emulated/0/git/local-cut-studio/exports/")
+          .replace(/\.[^.]+$/, "_stabilized.mp4");
+        const checkProbe = await apiPost("/api/probe", { path: expectedOut });
+        if (checkProbe && checkProbe.ok) {
+          state.stabStatus = `Found completed stabilization: ${expectedOut.split("/").pop()}`;
+          ensureStabStatusEl();
+          log(`Recovered completed stabilization: ${expectedOut}`);
+          clip.source_path = expectedOut;
+          clip.probe = checkProbe.probe || clip.probe;
+          clip.proxy_ready = Boolean(checkProbe.proxy_ready);
+          clip.proxy_url = checkProbe.proxy_url;
+          renderTimeline();
+          loadSelectedClipIntoMonitor();
+          return;
+        }
+        state.stabStatus = `Stabilization interrupted (${err}). If already rendered in exports/, re-select or probe it.`;
         ensureStabStatusEl();
-        log(`Stabilize failed: ${err}`);
+        log(`Stabilize interrupted: ${err}`);
         return;
       }
       const outPath = (job && job.output) || res.output;
