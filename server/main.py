@@ -177,6 +177,28 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
 
+        if path == "/api/upload":
+            import_dir = EXPORTS_DIR / "imported"
+            import_dir.mkdir(parents=True, exist_ok=True)
+            raw_name = unquote(self.headers.get("X-Filename", "imported_clip.mp4"))
+            safe_name = Path(raw_name).name or "imported_clip.mp4"
+            dest = import_dir / safe_name
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            if length <= 0:
+                self._send_json({"ok": False, "error": "Empty upload body"}, status=400)
+                return
+            remaining = length
+            with dest.open("wb") as out_fh:
+                while remaining > 0:
+                    chunk = self.rfile.read(min(262144, remaining))
+                    if not chunk:
+                        break
+                    out_fh.write(chunk)
+                    remaining -= len(chunk)
+            self._send_json({"ok": True, "path": str(dest)})
+            return
+
+
         if not ffmpeg_available():
             self._send_json({"ok": False, "error": "ffmpeg/ffprobe not found in PATH"}, status=400)
             return
@@ -325,26 +347,6 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json({"ok": True, "removed_files": removed})
             return
 
-        if path == "/api/upload":
-            import_dir = EXPORTS_DIR / "imported"
-            import_dir.mkdir(parents=True, exist_ok=True)
-            raw_name = unquote(self.headers.get("X-Filename", "imported_clip.mp4"))
-            safe_name = Path(raw_name).name or "imported_clip.mp4"
-            dest = import_dir / safe_name
-            length = int(self.headers.get("Content-Length", "0") or "0")
-            if length <= 0:
-                self._send_json({"ok": False, "error": "Empty upload body"}, status=400)
-                return
-            remaining = length
-            with dest.open("wb") as out_fh:
-                while remaining > 0:
-                    chunk = self.rfile.read(min(262144, remaining))
-                    if not chunk:
-                        break
-                    out_fh.write(chunk)
-                    remaining -= len(chunk)
-            self._send_json({"ok": True, "path": str(dest)})
-            return
 
         self._send_json({"ok": False, "error": "Unknown endpoint"}, status=404)
 
