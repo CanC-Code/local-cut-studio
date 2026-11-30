@@ -4,9 +4,129 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>local-cut-studio</title>
+  <style>
+    :root {
+      --bg: #0f1217;
+      --panel: #171c24;
+      --border: #283141;
+      --text: #e6edf3;
+      --muted: #9aa7b8;
+      --accent: #3b82f6;
+      --ok: #22c55e;
+      --warn: #eab308;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    h1 { margin: 0 0 8px; font-size: 1.4rem; }
+    .bar, .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .status-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    input, button {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 0.9rem;
+    }
+    input[type="text"], input[type="number"] { flex: 1; min-width: 140px; }
+    input[type="number"] { max-width: 110px; }
+    button {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button.secondary {
+      background: transparent;
+      border-color: var(--border);
+      color: var(--text);
+    }
+    button.danger {
+      background: transparent;
+      border-color: var(--err);
+      color: #fca5a5;
+    }
+    .clip-card {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      margin-bottom: 8px;
+      background: rgba(15, 18, 23, 0.65);
+    }
+    .meta { font-size: 0.82rem; color: var(--muted); }
+    pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+  </style>
 </head>
 <body>
   <h1>local-cut-studio</h1>
-  <p>Local video editor backend online. Equivalent UI and FFmpeg pipeline across devices.</p>
+
+  <div class="bar status-row" id="statusBar">
+    <span>Connecting to server...</span>
+  </div>
+
+  <div class="panel">
+    <div class="row">
+      <input id="clipPathInput" type="text" placeholder="Full video file path (e.g. /storage/emulated/0/DCIM/Camera/clip1.mp4)" />
+      <button id="addClipBtn">Add &amp; Probe Clip</button>
+    </div>
+    <div class="meta">Tip: Enter a local path on the device hosting the server, set optional trim start/end seconds, and stitch or stabilize.</div>
+  </div>
+
+  <div class="panel">
+    <div class="row" style="justify-content: space-between;">
+      <strong>Timeline Queue (<span id="clipCount">0</span> clips)</strong>
+      <div class="row" style="margin: 0;">
+        <input id="exportNameInput" type="text" value="stitched_output.mp4" placeholder="output_name.mp4" style="max-width: 200px;" />
+        <button id="stitchBtn">Lossless Stitch (-c copy)</button>
+        <button id="clearBtn" class="secondary">Clear</button>
+      </div>
+    </div>
+    <div id="timelineList"></div>
+  </div>
+
+  <div class="panel">
+    <strong>Job &amp; Activity Log</strong>
+    <pre id="logBox">Ready.</pre>
+  </div>
+
+  <script src="/app.js"></script>
 </body>
 </html>
