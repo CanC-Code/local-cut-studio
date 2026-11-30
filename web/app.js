@@ -789,10 +789,12 @@ document.getElementById("stabilizeBtn").addEventListener("click", async () => {
       const approxPct = hasBackendPct
         ? Math.min(99, Math.round(job.progress))
         : Math.min(99, Math.round((ticks / estTotalSec) * 100));
-      const estRem = Math.max(1, estTotalSec - ticks);
       const passLabel = ticks <= estTotalSec * 0.45 ? "Pass 1/2: Motion detect" : "Pass 2/2: Smooth & encode";
+      const remPart = ticks < estTotalSec
+        ? `~${Math.max(1, estTotalSec - ticks)}s left`
+        : `over est. by ${ticks - estTotalSec}s (still ${job.status || "running"})`;
       const detail = job && job.message ? ` — ${job.message}` : "";
-      state.stabStatus = `Stabilizing ${shortName} · ${approxPct}% (${passLabel})${detail} · ${ticks}s elapsed, ~${estRem}s left`;
+      state.stabStatus = `Stabilizing ${shortName} · ${approxPct}% (${passLabel})${detail} · ${ticks}s elapsed, ${remPart}`;
       ensureStabStatusEl();
     }
   );
