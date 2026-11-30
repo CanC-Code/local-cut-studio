@@ -340,7 +340,7 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                 while remaining > 0:
                     chunk = self.rfile.read(min(262144, remaining))
                     if not chunk:
-                        break
+            break
                     out_fh.write(chunk)
                     remaining -= len(chunk)
             self._send_json({"ok": True, "path": str(dest)})
