@@ -106,10 +106,12 @@ function computeExportMode() {
 function pollJob(jobId, onDone, onProgress = null) {
   if (state.pollTimers.has(jobId)) return;
   let ticks = 0;
+  let netErrors = 0;
   const timer = setInterval(async () => {
     ticks += 1;
     try {
       const res = await apiGet(`/api/jobs/${jobId}`);
+      netErrors = 0;
       if (!res.ok) {
         clearInterval(timer);
         state.pollTimers.delete(jobId);
@@ -131,10 +133,13 @@ function pollJob(jobId, onDone, onProgress = null) {
         onDone(job.error || "Job failed", job);
       }
     } catch (err) {
-      clearInterval(timer);
-      state.pollTimers.delete(jobId);
-      log(`Polling error: ${err.message}`);
-      onDone(err.message, null);
+      netErrors += 1;
+      if (netErrors >= 8) {
+        clearInterval(timer);
+        state.pollTimers.delete(jobId);
+        log(`Polling error after ${netErrors} retries: ${err.message}`);
+        onDone(err.message, null);
+      }
     }
   }, 1000);
   state.pollTimers.set(jobId, timer);
