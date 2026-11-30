@@ -1,4 +1,5 @@
 const state = {
+  importedClips: [],
   clips: [],
   selectedIdx: -1,
   cropOverlayVisible: false,
@@ -6,14 +7,17 @@ const state = {
 };
 
 const statusBar = document.getElementById("statusBar");
+const nativeFileInput = document.getElementById("nativeFileInput");
 const clipPathInput = document.getElementById("clipPathInput");
 const browserBox = document.getElementById("browserBox");
+const footageGrid = document.getElementById("footageGrid");
+const footageCount = document.getElementById("footageCount");
 const videoPlayer = document.getElementById("videoPlayer");
 const monitorWrap = document.getElementById("monitorWrap");
 const cropBox = document.getElementById("cropBox");
 const timecodeLabel = document.getElementById("timecodeLabel");
 const previewLabel = document.getElementById("previewLabel");
-const timelineStrip = document.getElementById("timelineStrip");
+const timelineTrack = document.getElementById("timelineTrack");
 const clipCount = document.getElementById("clipCount");
 const modeBadge = document.getElementById("modeBadge");
 const logBox = document.getElementById("logBox");
@@ -126,28 +130,47 @@ async function refreshStatus() {
     statusBar.innerHTML = `
       <span class="pill">FFmpeg: <strong>${data.ffmpeg_available ? "Ready" : "Missing"}</strong></span>
       <span class="pill">Encoder: <strong>${data.encoder}</strong></span>
-      <span class="pill">480p Proxy Engine: <strong>Active</strong></span>
+      <span class="pill">480p Proxy: <strong>Ready</strong></span>
     `;
   } catch (err) {
     statusBar.innerHTML = `<span class="pill">Server offline: ${err.message}</span>`;
   }
 }
 
-async function importClipByPath(p) {
-  if (!p) return;
-  log(`Probing ${p}...`);
-  const res = await apiPost("/api/probe", { path: p });
-  if (!res.ok) {
-    log(`Import failed: ${res.error}`);
+function renderFootageBin() {
+  footageCount.textContent = String(state.importedClips.length);
+  if (state.importedClips.length === 0) {
+    footageGrid.innerHTML = `<div class="meta">No videos imported yet. Tap "Select Video File" or "Browse Server Folders".</div>`;
     return;
   }
-  const clip = {
-    source_path: p,
-    probe: res.probe,
-    proxy_ready: Boolean(res.proxy_ready),
-    proxy_url: res.proxy_url,
-    start_sec: null,
-    end_sec: null,
+  footageGrid.innerHTML = state.importedClips
+    .map((item, idx) => {
+      const name = item.source_path.split("/").pop();
+      const res = item.probe.width >= 3840 ? "4K" : `${item.probe.height}p`;
+      const dur = `${Number(item.probe.duration || 0).toFixed(1)}s`;
+      const proxyStatus = item.proxy_ready ? "Proxy ready" : "Building proxy...";
+      return `
+        <div class="footage-card">
+          <div style="font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${item.source_path}">${name}</div>
+          <div class="meta" style="margin: 4px 0 8px;">${res} · ${dur} · ${proxyStatus}</div>
+          <div class="row" style="margin-top: 0;">
+            <button onclick="addImportedToTimeline(${idx})">+ Timeline</button>
+            <button class="secondary" onclick="previewImported(${idx})">Preview</button>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function makeTimelineClipFromImported(item) {
+  return {
+    source_path: item.source_path,
+    probe: item.probe,
+    proxy_ready: Boolean(item.proxy_ready),
+    proxy_url: item.proxy_url,
+    start_sec: 0,
+    end_sec: Number(item.probe.duration || 0),
     speed: 1.0,
     volume: 1.0,
     muted: false,
@@ -156,26 +179,99 @@ async function importClipByPath(p) {
     transition_sec: 0.5,
     stabilize: false,
   };
-  state.clips.push(clip);
+}
+
+window.addImportedToTimeline = (idx) => {
+  const item = state.importedClips[idx];
+  if (!item) return;
+  state.clips.push(makeTimelineClipFromImported(item));
   state.selectedIdx = state.clips.length - 1;
   renderTimeline();
   loadSelectedClipIntoMonitor();
+  log(`Added ${item.source_path.split("/").pop()} to timeline`);
+};
 
-  if (!clip.proxy_ready && res.proxy_job_id) {
-    log(`Generating 480p proxy for smooth playback (job ${res.proxy_job_id})...`);
+window.previewImported = (idx) => {
+  const item = state.importedClips[idx];
+  if (!item || !item.proxy_url) return;
+  videoPlayer.src = item.proxy_url;
+  previewLabel.textContent = `(previewing ${item.source_path.split("/").pop()})`;
+};
+
+async function importClipByPath(p, autoTimeline = true) {
+  if (!p) return;
+  log(`Probing ${p}...`);
+  const res = await apiPost("/api/probe", { path: p });
+  if (!res.ok) {
+    log(`Import failed: ${res.error}`);
+    return;
+  }
+  const item = {
+    source_path: p,
+    probe: res.probe,
+    proxy_ready: Boolean(res.proxy_ready),
+    proxy_url: res.proxy_url,
+  };
+  state.importedClips.push(item);
+  renderFootageBin();
+
+  if (autoTimeline) {
+    state.clips.push(makeTimelineClipFromImported(item));
+    state.selectedIdx = state.clips.length - 1;
+    renderTimeline();
+    loadSelectedClipIntoMonitor();
+  }
+
+  if (!item.proxy_ready && res.proxy_job_id) {
+    log(`Generating 480p proxy for smooth playback (${res.proxy_job_id})...`);
     pollJob(res.proxy_job_id, (err) => {
       if (err) {
         log(`Proxy failed: ${err}`);
         return;
       }
-      clip.proxy_ready = true;
-      log(`480p proxy ready for ${p}`);
-      if (selectedClip() === clip) loadSelectedClipIntoMonitor();
+      item.proxy_ready = true;
+      for (const c of state.clips) {
+        if (c.source_path === item.source_path) {
+          c.proxy_ready = true;
+          c.proxy_url = item.proxy_url;
+        }
+      }
+      renderFootageBin();
+      log(`480p proxy ready: ${p.split("/").pop()}`);
+      if (selectedClip() && selectedClip().source_path === item.source_path) {
+        loadSelectedClipIntoMonitor();
+      }
     });
   } else {
-    log(`Imported ${p} (${res.probe.width}x${res.probe.height})`);
+    log(`Imported ${p.split("/").pop()} (${res.probe.width}x${res.probe.height})`);
   }
 }
+
+document.getElementById("pickFileBtn").addEventListener("click", () => nativeFileInput.click());
+nativeFileInput.addEventListener("change", async () => {
+  const file = nativeFileInput.files && nativeFileInput.files[0];
+  if (!file) return;
+  log(`Loading ${file.name} into local workspace...`);
+  try {
+    const res = await fetch("/api/upload", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "X-Filename": encodeURIComponent(file.name),
+      },
+      body: file,
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      log(`File load failed: ${data.error}`);
+    } else {
+      await importClipByPath(data.path, true);
+    }
+  } catch (err) {
+    log(`File load error: ${err.message}`);
+  }
+  nativeFileInput.value = "";
+});
 
 async function browseDirectory(dirPath = "") {
   const q = dirPath ? `?path=${encodeURIComponent(dirPath)}` : "";
@@ -191,10 +287,10 @@ async function browseDirectory(dirPath = "") {
     rows.push(`<div class="browse-item"><span>📁 ${label}</span><button class="secondary" onclick="browseDirectory(${JSON.stringify(d)})">Open</button></div>`);
   }
   for (const f of data.files) {
-    rows.push(`<div class="browse-item"><span>🎬 ${f.name} <span class="meta">(${f.size_mb} MB)</span></span><button onclick="pickVideoFile(${JSON.stringify(f.path)})">Add</button></div>`);
+    rows.push(`<div class="browse-item"><span>🎬 ${f.name} <span class="meta">(${f.size_mb} MB)</span></span><button onclick="pickVideoFile(${JSON.stringify(f.path)})">Select</button></div>`);
   }
   if (data.dirs.length === 0 && data.files.length === 0) {
-    rows.push(`<div class="meta" style="padding:6px 0;">No subfolders or video files here.</div>`);
+    rows.push(`<div class="meta" style="padding:6px 0;">No subfolders or video files in this folder.</div>`);
   }
   browserBox.innerHTML = rows.join("");
 }
@@ -202,7 +298,7 @@ async function browseDirectory(dirPath = "") {
 window.browseDirectory = browseDirectory;
 window.pickVideoFile = (filePath) => {
   clipPathInput.value = filePath;
-  importClipByPath(filePath);
+  importClipByPath(filePath, true);
 };
 
 function updateCropBoxOverlay() {
@@ -238,7 +334,7 @@ function loadSelectedClipIntoMonitor() {
       if (clip.start_sec != null) videoPlayer.currentTime = clip.start_sec;
     };
   } else {
-    previewLabel.textContent = "(generating 480p proxy...)";
+    previewLabel.textContent = "(building 480p proxy...)";
   }
   updateCropBoxOverlay();
 }
@@ -254,9 +350,9 @@ function renderInspector() {
   inspectorEmpty.style.display = "none";
   inspectorBody.style.display = "block";
 
-  inspFile.textContent = `${clip.source_path} (${clip.probe.width}x${clip.probe.height}, ${clip.probe.v_codec})`;
-  inspStart.value = clip.start_sec ?? "";
-  inspEnd.value = clip.end_sec ?? "";
+  inspFile.textContent = `${clip.source_path} (${clip.probe.width}x${clip.probe.height})`;
+  inspStart.value = clip.start_sec ?? 0;
+  inspEnd.value = clip.end_sec ?? Number(clip.probe.duration || 0).toFixed(2);
   inspSpeed.value = clip.speed ?? 1.0;
   inspVolume.value = clip.volume ?? 1.0;
   inspMute.checked = Boolean(clip.muted);
@@ -273,32 +369,35 @@ function renderInspector() {
 function renderTimeline() {
   clipCount.textContent = String(state.clips.length);
   if (state.clips.length === 0) {
-    timelineStrip.innerHTML = `<div class="meta">Import 1080p or 4K clips above to start editing.</div>`;
+    timelineTrack.innerHTML = `<div class="meta">Add imported footage to the timeline to cut, trim, stitch, and export.</div>`;
     renderInspector();
     return;
   }
 
-  timelineStrip.innerHTML = state.clips
+  timelineTrack.innerHTML = state.clips
     .map((clip, idx) => {
       const sel = idx === state.selectedIdx ? "selected" : "";
-      const s = clip.start_sec ?? 0;
-      const e = clip.end_sec ?? clip.probe.duration;
-      const dur = Math.max(0.1, e - s).toFixed(1);
-      const resTag = clip.probe.width >= 3840 ? "4K" : `${clip.probe.height}p`;
-      const badges = [resTag, `${dur}s`];
+      const total = Math.max(0.2, Number(clip.probe.duration || 10));
+      const s = Math.max(0, Number(clip.start_sec ?? 0));
+      const e = Math.min(total, Number(clip.end_sec ?? total));
+      const activeDur = Math.max(0.1, e - s);
+      const widthPx = Math.max(145, Math.min(460, Math.round(activeDur * 18)));
+      const badges = [`${s.toFixed(1)}s–${e.toFixed(1)}s`, `${activeDur.toFixed(1)}s`];
       if (clip.transition && clip.transition !== "none" && idx > 0) badges.push(clip.transition);
       if (isCropped(clip.crop)) badges.push("crop");
       if (clip.speed !== 1) badges.push(`${clip.speed}x`);
       if (clip.muted) badges.push("muted");
       const name = clip.source_path.split("/").pop();
       return `
-        <div class="tl-block ${sel}" onclick="selectClip(${idx})">
+        <div class="tl-clip ${sel}" style="width: ${widthPx}px;" onclick="selectClip(${idx})">
+          <div class="trim-handle start" title="Drag left/right to trim start" onpointerdown="startTrimDrag(event, ${idx}, 'start')">[</div>
           <div style="font-size: 0.82rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
             #${idx + 1} ${name}
           </div>
           <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px;">
             ${badges.map((b) => `<span class="badge">${b}</span>`).join("")}
           </div>
+          <div class="trim-handle end" title="Drag left/right to trim end" onpointerdown="startTrimDrag(event, ${idx}, 'end')">]</div>
         </div>
       `;
     })
@@ -313,6 +412,47 @@ window.selectClip = (idx) => {
   loadSelectedClipIntoMonitor();
 };
 
+// Direct drag on [ or ] timeline handles to trim start or end point
+let trimDrag = null;
+window.startTrimDrag = (e, idx, edge) => {
+  e.stopPropagation();
+  const clip = state.clips[idx];
+  if (!clip) return;
+  state.selectedIdx = idx;
+  trimDrag = {
+    idx,
+    edge,
+    startX: e.clientX,
+    origStart: Number(clip.start_sec ?? 0),
+    origEnd: Number(clip.end_sec ?? clip.probe.duration ?? 10),
+    maxDur: Math.max(0.2, Number(clip.probe.duration || 10)),
+  };
+  e.target.setPointerCapture(e.pointerId);
+};
+
+window.addEventListener("pointermove", (e) => {
+  if (!trimDrag) return;
+  const clip = state.clips[trimDrag.idx];
+  if (!clip) return;
+  const deltaSec = (e.clientX - trimDrag.startX) / 18;
+  if (trimDrag.edge === "start") {
+    clip.start_sec = Number(Math.max(0, Math.min(trimDrag.origEnd - 0.2, trimDrag.origStart + deltaSec)).toFixed(2));
+  } else {
+    clip.end_sec = Number(Math.max(trimDrag.origStart + 0.2, Math.min(trimDrag.maxDur, trimDrag.origEnd + deltaSec)).toFixed(2));
+  }
+  renderTimeline();
+});
+
+window.addEventListener("pointerup", () => {
+  if (trimDrag) {
+    const clip = state.clips[trimDrag.idx];
+    if (clip && videoPlayer.readyState > 0) {
+      videoPlayer.currentTime = trimDrag.edge === "start" ? (clip.start_sec ?? 0) : Math.max(0, (clip.end_sec ?? 1) - 0.2);
+    }
+    trimDrag = null;
+  }
+});
+
 videoPlayer.addEventListener("timeupdate", () => {
   const cur = videoPlayer.currentTime || 0;
   const dur = videoPlayer.duration || 0;
@@ -326,7 +466,7 @@ videoPlayer.addEventListener("timeupdate", () => {
 document.getElementById("addClipBtn").addEventListener("click", async () => {
   const p = clipPathInput.value.trim();
   if (!p) return;
-  await importClipByPath(p);
+  await importClipByPath(p, true);
   clipPathInput.value = "";
 });
 
@@ -356,23 +496,24 @@ document.getElementById("setOutBtn").addEventListener("click", () => {
   renderTimeline();
 });
 
-document.getElementById("splitBtn").addEventListener("click", () => {
+// Cut clip in place at current playhead into two timeline segments
+document.getElementById("cutInPlaceBtn").addEventListener("click", () => {
   const clip = selectedClip();
   if (!clip) return;
   const t = Number(videoPlayer.currentTime.toFixed(2));
-  const minT = clip.start_sec ?? 0;
-  const maxT = clip.end_sec ?? clip.probe.duration;
+  const minT = Number(clip.start_sec ?? 0);
+  const maxT = Number(clip.end_sec ?? clip.probe.duration ?? 0);
   if (t <= minT + 0.1 || t >= maxT - 0.1) {
-    log("Move playhead inside the clip before splitting.");
+    log("Move playhead inside the selected clip to cut in place.");
     return;
   }
-  const secondHalf = JSON.parse(JSON.stringify(clip));
+  const rightPart = JSON.parse(JSON.stringify(clip));
   clip.end_sec = t;
-  secondHalf.start_sec = t;
-  secondHalf.transition = "none";
-  state.clips.splice(state.selectedIdx + 1, 0, secondHalf);
+  rightPart.start_sec = t;
+  rightPart.transition = "none";
+  state.clips.splice(state.selectedIdx + 1, 0, rightPart);
   renderTimeline();
-  log(`Split clip #${state.selectedIdx + 1} at ${t.toFixed(2)}s`);
+  log(`Cut clip #${state.selectedIdx + 1} in place at ${t.toFixed(2)}s`);
 });
 
 document.getElementById("toggleCropBtn").addEventListener("click", () => {
@@ -405,11 +546,11 @@ document.getElementById("resetCropBtn").addEventListener("click", () => {
 
 inspStart.addEventListener("change", () => {
   const c = selectedClip();
-  if (c) { c.start_sec = inspStart.value === "" ? null : Number(inspStart.value); renderTimeline(); }
+  if (c) { c.start_sec = inspStart.value === "" ? 0 : Number(inspStart.value); renderTimeline(); }
 });
 inspEnd.addEventListener("change", () => {
   const c = selectedClip();
-  if (c) { c.end_sec = inspEnd.value === "" ? null : Number(inspEnd.value); renderTimeline(); }
+  if (c) { c.end_sec = inspEnd.value === "" ? Number(c.probe.duration) : Number(inspEnd.value); renderTimeline(); }
 });
 inspSpeed.addEventListener("change", () => {
   const c = selectedClip();
@@ -460,7 +601,7 @@ document.getElementById("deleteClipBtn").addEventListener("click", () => {
 document.getElementById("stabilizeBtn").addEventListener("click", async () => {
   const clip = selectedClip();
   if (!clip) return;
-  log(`Running two-pass stabilization on ${clip.source_path}...`);
+  log(`Running two-pass stabilization on ${clip.source_path.split("/").pop()}...`);
   const res = await apiPost("/api/stabilize", { path: clip.source_path });
   if (!res.ok) {
     log(`Stabilize error: ${res.error}`);
@@ -580,4 +721,5 @@ cropBox.addEventListener("pointermove", (e) => {
 cropBox.addEventListener("pointerup", () => { dragging = false; });
 
 refreshStatus();
+renderFootageBin();
 renderTimeline();

@@ -35,7 +35,7 @@
       margin-bottom: 12px;
     }
     h1 { margin: 0; font-size: 1.25rem; }
-    .pill-row { display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.82rem; color: var(--muted); }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.78rem; color: var(--muted); }
     .pill { background: var(--panel); border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; }
     .grid {
       display: grid;
@@ -49,6 +49,7 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 12px;
+      margin-bottom: 12px;
     }
     .panel-title {
       font-size: 0.9rem;
@@ -74,7 +75,7 @@
     .crop-box {
       position: absolute;
       border: 2px dashed var(--warn);
-      background: rgba(245, 158, 11, 0.12);
+      background: rgba(245, 158, 11, 0.14);
       cursor: move;
       display: none;
       touch-action: none;
@@ -87,10 +88,10 @@
       border: 1px solid var(--border);
       border-radius: 6px;
       padding: 7px 10px;
-      font-size: 0.86rem;
+      font-size: 0.85rem;
     }
-    input[type="text"] { flex: 1; min-width: 150px; }
-    input[type="number"] { width: 82px; }
+    input[type="text"] { flex: 1; min-width: 140px; }
+    input[type="number"] { width: 78px; }
     input[type="range"] { padding: 0; accent-color: var(--accent); }
     button {
       background: var(--accent);
@@ -110,7 +111,7 @@
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 6px;
-      max-height: 210px;
+      max-height: 220px;
       overflow-y: auto;
     }
     .browser-box.open { display: block; }
@@ -123,29 +124,61 @@
       font-size: 0.82rem;
       gap: 8px;
     }
-    .timeline-strip {
+    .footage-grid {
       display: flex;
-      gap: 6px;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .footage-card {
+      min-width: 185px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      font-size: 0.8rem;
+    }
+    .timeline-track {
+      display: flex;
+      gap: 8px;
       overflow-x: auto;
       padding: 10px;
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 6px;
-      min-height: 76px;
+      min-height: 98px;
       align-items: stretch;
     }
-    .tl-block {
+    .tl-clip {
+      position: relative;
       background: var(--panel-2);
       border: 2px solid var(--border);
       border-radius: 6px;
-      padding: 8px;
-      min-width: 145px;
+      padding: 8px 14px;
+      min-width: 190px;
       cursor: pointer;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
+      user-select: none;
     }
-    .tl-block.selected { border-color: var(--accent); background: rgba(59, 130, 246, 0.15); }
+    .tl-clip.selected { border-color: var(--accent); background: rgba(59, 130, 246, 0.16); }
+    .trim-handle {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 10px;
+      background: rgba(245, 158, 11, 0.35);
+      cursor: ew-resize;
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.65rem;
+      color: #fde68a;
+    }
+    .trim-handle.start { left: 0; border-radius: 4px 0 0 4px; border-right: 1px solid var(--warn); }
+    .trim-handle.end { right: 0; border-radius: 0 4px 4px 0; border-left: 1px solid var(--warn); }
     .badge {
       display: inline-block;
       font-size: 0.72rem;
@@ -157,7 +190,7 @@
     .meta { font-size: 0.8rem; color: var(--muted); }
     pre {
       margin: 0;
-      max-height: 130px;
+      max-height: 120px;
       overflow-y: auto;
       white-space: pre-wrap;
       word-break: break-word;
@@ -174,18 +207,27 @@
     </div>
   </header>
 
-  <div class="panel" style="margin-bottom: 12px;">
+  <div class="panel">
     <div class="row" style="margin-top: 0;">
-      <input id="clipPathInput" type="text" placeholder="Full path to 1080p or 4K video" />
-      <button id="addClipBtn">Import Clip</button>
-      <button class="secondary" id="toggleBrowseBtn">Browse Folders</button>
+      <button id="pickFileBtn">Select Video File</button>
+      <input id="nativeFileInput" type="file" accept="video/*" style="display: none;" />
+      <button class="secondary" id="toggleBrowseBtn">Browse Server Folders</button>
+      <input id="clipPathInput" type="text" placeholder="Or paste/type local path..." />
+      <button class="secondary" id="addClipBtn">Add Path</button>
       <button class="secondary" id="clearCacheBtn">Clean Cache</button>
     </div>
     <div class="browser-box" id="browserBox"></div>
   </div>
 
+  <div class="panel">
+    <div class="panel-title"><span>Imported Footage (<span id="footageCount">0</span>)</span></div>
+    <div class="footage-grid" id="footageGrid">
+      <div class="meta">No videos imported yet. Tap "Select Video File" or "Browse Server Folders".</div>
+    </div>
+  </div>
+
   <div class="grid">
-    <div class="panel">
+    <div class="panel" style="margin-bottom: 0;">
       <div class="panel-title">
         <span>Preview Monitor <span id="previewLabel" class="meta">(480p proxy playback)</span></span>
         <span id="timecodeLabel" class="meta">0.00s / 0.00s</span>
@@ -195,32 +237,32 @@
         <div class="crop-box" id="cropBox"></div>
       </div>
       <div class="row">
-        <button class="secondary" id="setInBtn">Set In</button>
-        <button class="secondary" id="setOutBtn">Set Out</button>
-        <button class="warn" id="splitBtn">Split at Playhead (Cut)</button>
-        <button class="secondary" id="toggleCropBtn">Toggle Crop Box</button>
+        <button class="warn" id="cutInPlaceBtn">Cut at Playhead</button>
+        <button class="secondary" id="setInBtn">Mark Start</button>
+        <button class="secondary" id="setOutBtn">Mark End</button>
+        <button class="secondary" id="toggleCropBtn">Crop Box</button>
       </div>
     </div>
 
-    <div class="panel">
+    <div class="panel" style="margin-bottom: 0;">
       <div class="panel-title">
-        <span>Selected Clip Inspector</span>
+        <span>Clip Inspector</span>
         <span id="modeBadge" class="badge">Lossless (-c copy)</span>
       </div>
-      <div id="inspectorEmpty" class="meta">Select a clip on the timeline to trim, crop, set transitions, adjust audio, or stabilize.</div>
+      <div id="inspectorEmpty" class="meta">Select a clip on the timeline to drag its start/end edges, cut, crop, or set transitions.</div>
       <div id="inspectorBody" style="display: none;">
         <div class="meta" id="inspFile" style="margin-bottom: 6px; word-break: break-all;"></div>
         <div class="row">
-          <label class="meta">In (s): <input id="inspStart" type="number" step="0.1" min="0" /></label>
-          <label class="meta">Out (s): <input id="inspEnd" type="number" step="0.1" min="0" /></label>
+          <label class="meta">Start(s): <input id="inspStart" type="number" step="0.1" min="0" /></label>
+          <label class="meta">End(s): <input id="inspEnd" type="number" step="0.1" min="0" /></label>
           <label class="meta">Speed: <input id="inspSpeed" type="number" step="0.25" min="0.25" max="4" value="1" /></label>
         </div>
         <div class="row">
           <label class="meta">Vol: <input id="inspVolume" type="number" step="0.1" min="0" max="2" value="1" /></label>
-          <label class="meta"><input id="inspMute" type="checkbox" /> Mute Audio</label>
-          <label class="meta">Transition In:
+          <label class="meta"><input id="inspMute" type="checkbox" /> Mute</label>
+          <label class="meta">Transition:
             <select id="inspTransition">
-              <option value="none">None (Hard Cut)</option>
+              <option value="none">None (Cut)</option>
               <option value="fade">Crossfade</option>
               <option value="dissolve">Dissolve</option>
               <option value="wipeleft">Wipe Left</option>
@@ -228,44 +270,46 @@
               <option value="slideleft">Slide Left</option>
             </select>
           </label>
-          <label class="meta">Dur (s): <input id="inspTransDur" type="number" step="0.1" min="0.1" max="3" value="0.5" /></label>
+          <label class="meta">Sec: <input id="inspTransDur" type="number" step="0.1" min="0.1" max="3" value="0.5" /></label>
         </div>
         <div class="row">
-          <label class="meta">Crop X%: <input id="cropX" type="range" min="0" max="80" value="0" /></label>
+          <label class="meta">X%: <input id="cropX" type="range" min="0" max="80" value="0" /></label>
           <label class="meta">Y%: <input id="cropY" type="range" min="0" max="80" value="0" /></label>
           <label class="meta">W%: <input id="cropW" type="range" min="20" max="100" value="100" /></label>
           <label class="meta">H%: <input id="cropH" type="range" min="20" max="100" value="100" /></label>
-          <button class="secondary" id="resetCropBtn">Reset Crop</button>
+          <button class="secondary" id="resetCropBtn">Reset</button>
         </div>
         <div class="row">
-          <button class="secondary" id="moveLeftBtn">Move Left</button>
-          <button class="secondary" id="moveRightBtn">Move Right</button>
-          <button class="secondary" id="stabilizeBtn">Stabilize Clip</button>
-          <button class="danger" id="deleteClipBtn">Remove</button>
+          <button class="secondary" id="moveLeftBtn">&lt; Left</button>
+          <button class="secondary" id="moveRightBtn">Right &gt;</button>
+          <button class="secondary" id="stabilizeBtn">Stabilize</button>
+          <button class="danger" id="deleteClipBtn">Delete</button>
         </div>
       </div>
     </div>
   </div>
 
-  <div class="panel" style="margin-bottom: 12px;">
+  <div class="panel">
     <div class="panel-title">
-      <span>Timeline (<span id="clipCount">0</span> clips)</span>
+      <span>Timeline (<span id="clipCount">0</span> clips · drag [ or ] handles to trim)</span>
       <div class="row" style="margin-top: 0;">
         <button class="secondary" id="saveProjectBtn">Save EDL</button>
         <button class="secondary" id="loadProjectBtn">Load EDL</button>
         <input id="loadEdlFile" type="file" accept=".json,application/json" style="display: none;" />
-        <select id="targetResSelect" title="Used when re-encoding crop/transitions/4K">
-          <option value="1920x1080">Export: 1080p (1920x1080)</option>
-          <option value="3840x2160">Export: 4K (3840x2160)</option>
+        <select id="targetResSelect">
+          <option value="1920x1080">1080p (1920x1080)</option>
+          <option value="3840x2160">4K (3840x2160)</option>
         </select>
-        <input id="exportNameInput" type="text" value="final_edit.mp4" style="max-width: 165px;" />
+        <input id="exportNameInput" type="text" value="final_edit.mp4" style="max-width: 150px;" />
         <button id="exportBtn">Export Video</button>
       </div>
     </div>
-    <div class="timeline-strip" id="timelineStrip"></div>
+    <div class="timeline-track" id="timelineTrack">
+      <div class="meta">Add imported footage to the timeline to cut, trim, stitch, and export.</div>
+    </div>
   </div>
 
-  <div class="panel">
+  <div class="panel" style="margin-bottom: 0;">
     <div class="panel-title"><span>Activity &amp; Render Log</span></div>
     <pre id="logBox">Ready.</pre>
   </div>
