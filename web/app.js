@@ -465,6 +465,28 @@ function ensureStabStatusEl() {
   }
 }
 
+function updatePipPreviewOverlay() {
+  const box = document.getElementById("pipPreviewBox");
+  const lbl = document.getElementById("pipPreviewLabel");
+  if (!box) return;
+  const clip = selectedClip();
+  const trk = Number((clip && clip.track) || 0);
+  if (!clip || trk <= 0) {
+    box.style.display = "none";
+    return;
+  }
+  const pip = clip.pip || { x: 0.68, y: 0.68, w: 0.28 };
+  const wPct = Math.max(10, Math.min(100, Number(pip.w ?? 0.28) * 100));
+  const xPct = Math.max(0, Math.min(100 - wPct, Number(pip.x ?? 0.68) * 100));
+  const yPct = Math.max(0, Math.min(90, Number(pip.y ?? 0.68) * 100));
+  box.style.display = "block";
+  box.style.left = `${xPct}%`;
+  box.style.top = `${yPct}%`;
+  box.style.width = `${wPct}%`;
+  box.style.height = `${Math.max(16, Math.min(85, wPct * 0.62))}%`;
+  if (lbl) lbl.textContent = `V${trk + 1} PiP (${Math.round(wPct)}%)`;
+}
+
 function renderInspector() {
   if (modeBadge) modeBadge.textContent = computeExportMode();
   const clip = selectedClip();
@@ -508,6 +530,7 @@ function renderInspector() {
   if (cropH) cropH.value = Math.round((c.h ?? 1) * 100);
 
   ensureStabStatusEl();
+  updatePipPreviewOverlay();
 }
 
 let moveClipDrag = null;
@@ -534,27 +557,50 @@ window.startClipMoveDrag = (e, idx) => {
   if (!clip) return;
   state.selectedIdx = idx;
   const origStart = Number(clip.timeline_start_sec ?? 0);
-  moveClipDrag = { idx, startX: e.clientX, origStart };
+  const origTrack = Math.max(0, Number(clip.track || 0));
+  moveClipDrag = {
+    idx,
+    el: e.currentTarget,
+    startX: e.clientX,
+    startY: e.clientY,
+    origStart,
+    origTrack,
+    previewStart: origStart,
+    previewTrack: origTrack,
+  };
   e.currentTarget.setPointerCapture(e.pointerId);
 };
 
 window.addEventListener("pointermove", (e) => {
   if (!moveClipDrag) return;
-  const clip = state.clips[moveClipDrag.idx];
-  if (!clip) return;
   const deltaSec = (e.clientX - moveClipDrag.startX) / 24;
-  clip.timeline_start_sec = Number(Math.max(0, moveClipDrag.origStart + deltaSec).toFixed(1));
-  renderTimeline();
+  const snapped = Math.max(0, Math.round((moveClipDrag.origStart + deltaSec) * 4) / 4);
+  moveClipDrag.previewStart = Number(snapped.toFixed(2));
+
+  const totalTracks = Math.max(2, Number(state.trackCount || 2));
+  const laneDelta = Math.round((e.clientY - moveClipDrag.startY) / 84);
+  const nextTrack = Math.max(0, Math.min(totalTracks - 1, moveClipDrag.origTrack + laneDelta));
+  moveClipDrag.previewTrack = nextTrack;
+
+  if (moveClipDrag.el) {
+    moveClipDrag.el.style.left = `${Math.round(moveClipDrag.previewStart * 24)}px`;
+  }
 });
 
 window.addEventListener("pointerup", () => {
-  if (moveClipDrag) {
-    const clip = state.clips[moveClipDrag.idx];
-    if (clip) {
-      log(`Aligned clip #${moveClipDrag.idx + 1} at ${Number(clip.timeline_start_sec || 0).toFixed(1)}s on V${Number(clip.track || 0) + 1}`);
+  if (!moveClipDrag) return;
+  const clip = state.clips[moveClipDrag.idx];
+  if (clip) {
+    clip.timeline_start_sec = moveClipDrag.previewStart;
+    clip.track = moveClipDrag.previewTrack;
+    state.activeTrack = moveClipDrag.previewTrack;
+    if (clip.track > 0 && (!clip.pip || clip.pip.w >= 0.99)) {
+      clip.pip = { x: 0.68, y: 0.68, w: 0.28 };
     }
-    moveClipDrag = null;
+    renderTimeline();
+    log(`Clip #${moveClipDrag.idx + 1} → V${clip.track + 1} at ${clip.timeline_start_sec.toFixed(2)}s`);
   }
+  moveClipDrag = null;
 });
 
 function renderTimeline() {
