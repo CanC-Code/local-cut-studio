@@ -246,6 +246,23 @@ function makeTimelineClipFromImported(item) {
   };
 }
 
+function upsertImportedClip(entry) {
+  const normPath = String(entry.source_path || "").replace(/\\/g, "/");
+  const existingIdx = state.importedClips.findIndex(
+    (x) => String(x.source_path || "").replace(/\\/g, "/") === normPath
+  );
+  if (existingIdx >= 0) {
+    state.importedClips[existingIdx] = {
+      ...state.importedClips[existingIdx],
+      ...entry,
+      source_path: normPath,
+    };
+    return existingIdx;
+  }
+  upsertImportedClip({ ...entry, source_path: normPath });
+  return state.importedClips.length - 1;
+}
+
 window.addImportedToTimeline = (idx) => {
   const item = state.importedClips[idx];
   if (!item) return;
@@ -277,7 +294,7 @@ async function importClipByPath(p, autoTimeline = true) {
     proxy_ready: Boolean(res.proxy_ready),
     proxy_url: res.proxy_url,
   };
-  state.importedClips.push(item);
+  upsertImportedClip(item);
   renderFootageBin();
 
   if (autoTimeline) {
