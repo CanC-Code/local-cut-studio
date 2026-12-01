@@ -439,6 +439,15 @@ function syncCropSlidersFromClip(clip) {
   if (typeof cropY !== "undefined" && cropY) cropY.value = yPct;
   if (typeof cropW !== "undefined" && cropW) cropW.value = wPct;
   if (typeof cropH !== "undefined" && cropH) cropH.value = hPct;
+const xLbl = document.getElementById("cropXVal");
+  const yLbl = document.getElementById("cropYVal");
+  const wLbl = document.getElementById("cropWVal");
+  const hLbl = document.getElementById("cropHVal");
+  if (xLbl) xLbl.textContent = `${xPct}%`;
+  if (yLbl) yLbl.textContent = `${yPct}%`;
+  if (wLbl) wLbl.textContent = `${wPct}%`;
+  if (hLbl) hLbl.textContent = `${hPct}%`;
+
   const badge = document.getElementById("cropSummaryBadge");
   if (badge) {
     badge.textContent = `Crop ${wPct}%×${hPct}% @ (${xPct}%,${yPct}%)`;
