@@ -734,6 +734,18 @@ document.getElementById("moveRightBtn").addEventListener("click", () => {
   renderTimeline();
 });
 
+document.getElementById("duplicateClipBtn")?.addEventListener("click", () => {
+  const i = state.selectedIdx;
+  const clip = selectedClip();
+  if (i < 0 || !clip) return;
+  const copy = JSON.parse(JSON.stringify(clip));
+  state.clips.splice(i + 1, 0, copy);
+  state.selectedIdx = i + 1;
+  renderTimeline();
+  loadSelectedClipIntoMonitor();
+  log(`Duplicated clip #${i + 1} → #${state.selectedIdx + 1}`);
+});
+
 document.getElementById("deleteClipBtn").addEventListener("click", () => {
   const i = state.selectedIdx;
   if (i < 0) return;
@@ -838,7 +850,11 @@ loadEdlFile.addEventListener("change", async () => {
   try {
     const parsed = JSON.parse(await file.text());
     if (Array.isArray(parsed.clips)) {
-      state.clips = parsed.clips;
+      state.clips = parsed.clips.map((c) => {
+        const raw = String(c.source_path || "");
+        const norm = raw.replace(/\\/g, "/");
+        return { ...c, source_path: norm };
+      });
       state.selectedIdx = state.clips.length > 0 ? 0 : -1;
       renderTimeline();
       loadSelectedClipIntoMonitor();
