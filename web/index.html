@@ -562,6 +562,19 @@
     </main>
 
     <script src="/app.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    const pickBtn = document.getElementById("pickFileBtn");
+    const fileInp = document.getElementById("nativeFileInput");
+    if (pickBtn && fileInp && !pickBtn.dataset.boundNativePicker) {
+      pickBtn.dataset.boundNativePicker = "1";
+      pickBtn.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        fileInp.click();
+      });
+    }
+  });
+</script>
       <div style="display:none;"><span id="exportNameInput"></span><span id="exportsShelf"></span><span id="loadProjectBtn"></span><span id="losslessModeCheck"></span><span id="pickFileBtn"></span><span id="pipPreviewLabel"></span><span id="saveProjectBtn"></span><span id="stabStatusBanner"></span><span id="stabilizeBtn"></span><span id="targetResSelect"></span><span id="tlPlayheadLine"></span><span id="tlTotalDurBadge"></span></div>
   </body>
 </html>
