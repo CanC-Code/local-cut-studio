@@ -312,7 +312,7 @@ async function importClipByPath(p, autoTimeline = true) {
         log(`Proxy failed: ${err}`);
         return;
       }
-      item.proxy_ready = true;
+      item.proxy_ready = true; renderFootageBin();
       for (const c of state.clips) {
         if (c.source_path === item.source_path) {
           c.proxy_ready = true;
