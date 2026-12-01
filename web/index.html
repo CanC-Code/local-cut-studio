@@ -486,6 +486,9 @@
 
             <!-- Tab 3: Multi-Track & PiP -->
             <div class="insp-pane" data-insp-pane="pip">
+              <div class="meta" style="margin-bottom:8px;">
+                <strong>Picture-in-Picture (PiP):</strong> Put a clip on <strong>V2/V3</strong> to float a smaller window over <strong>V1</strong>, or use <strong>Full</strong> for full-frame.
+              </div>
               <div class="row" style="margin-top:0;">
                 <label class="meta">Track:
                   <select id="inspTrack">
@@ -625,6 +628,13 @@
       inp.addEventListener("change", async () => {
         const file = inp.files && inp.files[0];
         if (!file) return;
+        const sig = `${file.name}:${file.size}:${file.lastModified}`;
+        const nowTs = Date.now();
+        if (inp.dataset.lastSig === sig && nowTs - Number(inp.dataset.lastTs || "0") < 2000) {
+          return;
+        }
+        inp.dataset.lastSig = sig;
+        inp.dataset.lastTs = String(nowTs);
         if (inp.dataset.handledByApp === "1") {
           inp.dataset.handledByApp = "0";
           return;
