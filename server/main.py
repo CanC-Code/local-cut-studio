@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from edl_compiler import (
+    resolve_cross_platform_path,
     ClipSegment,
     build_filtered_concat_command,
     build_proxy_command,
@@ -138,7 +139,7 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                 {
                     "ok": True,
                     "ffmpeg_available": ffmpeg_available(),
-                    "encoder": ENCODER_PROFILE.name,
+                    "encoder": active_profile.name,
                     "cache_dir": str(CACHE_DIR),
                     "exports_dir": str(EXPORTS_DIR),
                 }
@@ -236,7 +237,7 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
 
         if path == "/api/probe":
             raw_path = body.get("path", "")
-            media_path = Path(raw_path)
+            media_path = resolve_cross_platform_path(raw_path, search_dirs=[EXPORTS_DIR, PROXIES_DIR, CACHE_DIR, Path.cwd()])
             if not raw_path or not media_path.exists():
                 self._send_json({"ok": False, "error": "File does not exist"}, status=400)
                 return
@@ -280,7 +281,7 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             segments: list[ClipSegment] = []
             probes: list[dict] = []
             for item in raw_segments:
-                src = Path(item.get("source_path", ""))
+                src = resolve_cross_platform_path(item.get("source_path", ""), search_dirs=[EXPORTS_DIR, PROXIES_DIR, CACHE_DIR, Path.cwd()])
                 if not src.exists():
                     self._send_json({"ok": False, "error": f"Missing clip: {src}"}, status=400)
                     return
@@ -314,13 +315,14 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                 )
                 return
 
-            cmd = build_filtered_concat_command(segments, probes, out_path, ENCODER_PROFILE, target_resolution=res_tuple)
+            active_profile = lossless_master_profile() if bool(body.get("lossless", False)) else ENCODER_PROFILE
+            cmd = build_filtered_concat_command(segments, probes, out_path, active_profile, target_resolution=res_tuple)
             job = JOB_QUEUE.submit("filtered_stitch", cmd, cwd=CACHE_DIR)
             self._send_json(
                 {
                     "ok": True,
                     "mode": "filtered_encode",
-                    "encoder": ENCODER_PROFILE.name,
+                    "encoder": stab_profile.name,
                     "job_id": job.id,
                     "output": str(out_path),
                     "export_url": f"/media/export/{out_path.name}",
@@ -330,7 +332,7 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
 
         if path == "/api/stabilize":
             raw_path = body.get("path", "")
-            src = Path(raw_path)
+            src = resolve_cross_platform_path(raw_path, search_dirs=[EXPORTS_DIR, PROXIES_DIR, CACHE_DIR, Path.cwd()])
             if not raw_path or not src.exists():
                 self._send_json({"ok": False, "error": "Source video not found"}, status=400)
                 return
@@ -344,7 +346,8 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             out_path = EXPORTS_DIR / f"{stem}_stabilized.mp4"
 
             cmd1 = build_stabilize_pass1_command(src, trf_path, shakiness=shakiness, accuracy=accuracy)
-            cmd2 = build_stabilize_pass2_command(src, trf_path, out_path, ENCODER_PROFILE, smoothing=smoothing)
+            stab_profile = lossless_master_profile() if bool(body.get("lossless", False)) else ENCODER_PROFILE
+            cmd2 = build_stabilize_pass2_command(src, trf_path, out_path, stab_profile, smoothing=smoothing)
             chained_cmd = [
                 "sh",
                 "-c",

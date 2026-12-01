@@ -972,3 +972,8 @@ async function refreshExportsShelf() {
 }
 
 document.getElementById("refreshExportsBtn")?.addEventListener("click", refreshExportsShelf);
+
+function isLosslessMasterSelected() {
+  const el = document.getElementById("losslessModeCheck");
+  return Boolean(el && el.checked);
+}
