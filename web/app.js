@@ -259,7 +259,7 @@ function upsertImportedClip(entry) {
     };
     return existingIdx;
   }
-  upsertImportedClip({ ...entry, source_path: normPath });
+  Array.prototype.push.call(state.importedClips, { ...entry, source_path: normPath });
   return state.importedClips.length - 1;
 }
 
