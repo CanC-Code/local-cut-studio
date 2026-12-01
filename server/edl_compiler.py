@@ -106,6 +106,16 @@ def resolve_cross_platform_path(raw_path: str, search_dirs: list[Path] | None = 
     return candidate
 
 
+def normalize_crop(crop: dict | None) -> dict:
+    if not crop:
+        return {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}
+    w = max(0.05, min(1.0, float(crop.get("w", 1.0))))
+    h = max(0.05, min(1.0, float(crop.get("h", 1.0))))
+    x = max(0.0, min(1.0 - w, float(crop.get("x", 0.0))))
+    y = max(0.0, min(1.0 - h, float(crop.get("y", 0.0))))
+    return {"x": round(x, 4), "y": round(y, 4), "w": round(w, 4), "h": round(h, 4)}
+
+
 def _has_active_crop(crop: dict | None) -> bool:
     if not crop:
         return False
