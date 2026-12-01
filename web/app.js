@@ -1206,7 +1206,7 @@ document.getElementById("exportBtn")?.addEventListener("click", async () => {
   }
   const [w, h] = document.getElementById("targetResSelect").value.split("x").map(Number);
   const payload = {
-    output_name: document.getElementById("exportNameInput").value.trim() || "final_edit.mp4",
+    output_name: (document.getElementById("exportNameInput")?.value || "").trim() || "final_edit.mp4",
     target_resolution: [w, h],
     segments: state.clips.map((c) => ({
       source_path: c.source_path,
