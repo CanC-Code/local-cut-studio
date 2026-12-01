@@ -139,7 +139,7 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                 {
                     "ok": True,
                     "ffmpeg_available": ffmpeg_available(),
-                    "encoder": active_profile.name,
+                    "encoder": ENCODER_PROFILE.name,
                     "cache_dir": str(CACHE_DIR),
                     "exports_dir": str(EXPORTS_DIR),
                 }
