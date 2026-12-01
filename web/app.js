@@ -1091,8 +1091,11 @@ document.getElementById("deleteClipBtn")?.addEventListener("click", () => {
 });
 
 document.getElementById("stabilizeBtn")?.addEventListener("click", async () => {
-  const clip = selectedClip();
-  if (!clip) return;
+  const clip = selectedClip() || (Array.isArray(state.clips) && state.clips[0]) || null;
+  if (!clip) {
+    log("Stabilize: select or add a clip to the timeline first.");
+    return;
+  }
   const shortName = (clip.source_path || "").split("/").pop();
   const clipDur = Math.max(1, Number((clip.probe && clip.probe.duration) || 30));
   const estTotalSec = Math.max(10, Math.round(clipDur * 2.0));
