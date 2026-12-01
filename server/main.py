@@ -3,6 +3,7 @@ import json
 import os
 import re
 import socketserver
+import sys
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
