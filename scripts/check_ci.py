@@ -36,3 +36,16 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+html_text = Path("web/index.html").read_text(encoding="utf-8")
+required_ids = [
+    "nativeFileInput",
+    "clipPathInput",
+    "addClipBtn",
+    "cropX",
+    "cropY",
+    "cropW",
+    "cropH",
+    "inspectorEmpty",
+]
+missing_ids = [rid for rid in required_ids if f'id="{rid}"' not in html_text]
+assert not missing_ids, f"Missing required IDs in web/index.html: {missing_ids}"
