@@ -28,6 +28,9 @@ def main() -> None:
         {"v_codec": "h264", "a_codec": "aac", "width": 1920, "height": 1080, "r_frame_rate": "30/1"},
     ]
     assert can_stream_copy_stitch(segs, probes) is True
+
+    assert (ROOT / "scripts" / "start.ps1").exists()
+    assert (ROOT / "scripts" / "start.sh").exists()
     print("check_ci.py passed")
 
 
