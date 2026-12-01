@@ -4,6 +4,7 @@ const state = {
   selectedIdx: -1,
   trackCount: 2,
   activeTrack: 0,
+  pxPerSec: 24,
   cropOverlayVisible: false,
   pollTimers: new Map(),
   stabStatus: "",
@@ -647,7 +648,7 @@ function renderTimeline() {
     return;
   }
 
-  const pxPerSec = 24;
+  const pxPerSec = Number(state.pxPerSec || 24);
   const tracksCount = Math.max(2, Number(state.trackCount || 2));
 
   // Compute sequential defaults for track 0 if timeline_start_sec is unset
@@ -1303,4 +1304,11 @@ document.getElementById("alignToPlayheadBtn")?.addEventListener("click", () => {
   clip.timeline_start_sec = Number(Math.max(0, cur).toFixed(1));
   renderTimeline();
   log(`Aligned clip #${state.selectedIdx + 1} to playhead at ${clip.timeline_start_sec.toFixed(1)}s`);
+});
+
+document.getElementById("tlZoomSelect")?.addEventListener("change", (e) => {
+  const val = Number(e.target.value || 24);
+  state.pxPerSec = Math.max(10, Math.min(80, val));
+  renderTimeline();
+  log(`Timeline zoom set to ${state.pxPerSec}px/s`);
 });
