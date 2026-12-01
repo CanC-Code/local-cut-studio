@@ -638,9 +638,42 @@ window.seekTimelineSec = (sec) => {
   }
 };
 
+function syncProxyReadyByUrl(proxyUrl) {
+  if (!proxyUrl) return;
+  let changed = false;
+  for (const item of state.importedClips) {
+    if (item.proxy_url === proxyUrl && !item.proxy_ready) {
+      item.proxy_ready = true;
+      changed = true;
+    }
+  }
+  if (changed) renderFootageBin();
+}
+
 function renderTimeline() {
   if (!timelineTrack || !clipCount) return;
   clipCount.textContent = String(state.clips.length);
+  const totalEditSec = state.clips.reduce((acc, c) => {
+    const p = c.probe || {};
+    const tot = Math.max(0.2, Number(p.duration || 10));
+    const s = Math.max(0, Number(c.start_sec ?? 0));
+    const e = c.end_sec != null ? Math.min(tot, Number(c.end_sec)) : tot;
+    const sp = Number(c.speed || 1) || 1;
+    const dur = Math.max(0.1, (e - s) / sp);
+    const off = Math.max(0, Number(c.timeline_start_sec || 0));
+    return Math.max(acc, off + dur);
+  }, 0);
+  if (clipCount.parentElement) {
+    let durSpan = document.getElementById("tlTotalDurBadge");
+    if (!durSpan) {
+      durSpan = document.createElement("span");
+      durSpan.id = "tlTotalDurBadge";
+      durSpan.className = "badge";
+      durSpan.style.marginLeft = "6px";
+      clipCount.parentElement.appendChild(durSpan);
+    }
+    durSpan.textContent = `${totalEditSec.toFixed(1)}s`;
+  }
   syncTrackSelectOptions();
   if (state.clips.length === 0) {
     timelineTrack.innerHTML = `<div class="meta">Add imported footage to the timeline to cut, trim, stitch, and export.</div>`;
