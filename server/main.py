@@ -365,15 +365,13 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             cmd1 = build_stabilize_pass1_command(src, trf_path, shakiness=shakiness, accuracy=accuracy)
             stab_profile = lossless_master_profile() if bool(body.get("lossless", False)) else ENCODER_PROFILE
             cmd2 = build_stabilize_pass2_command(src, trf_path, out_path, stab_profile, smoothing=smoothing)
-            chained_cmd = [
-                "python3",
-                "-c",
-                (
-                    "import json, subprocess, sys; "
-                    f"cmds = {json.dumps([cmd1, cmd2])}; "
-                    "[subprocess.run(c, check=True) for c in cmds]"
-                ),
-            ]
+            runner_code = (
+                "import json, subprocess, sys; "
+                f"cmds = {json.dumps([cmd1, cmd2])}; "
+                "[(lambda r: r.returncode == 0 or (_ for _ in ()).throw(RuntimeError((r.stderr or '').strip().splitlines()[-1] if (r.stderr or '').strip() else f'exit {r.returncode}')))"
+                "(subprocess.run(c, capture_output=True, text=True, encoding='utf-8', errors='replace')) for c in cmds]"
+            )
+            chained_cmd = [sys.executable, "-c", runner_code]
             job = JOB_QUEUE.submit("stabilize_two_pass", chained_cmd, cwd=CACHE_DIR)
             self._send_json(
                 {

@@ -1101,7 +1101,7 @@ document.getElementById("stabilizeBtn")?.addEventListener("click", async () => {
   ensureStabStatusEl();
   log(`Running two-pass stabilization on ${shortName} (est. ~${estTotalSec}s)...`);
 
-  const res = await apiPost("/api/stabilize", { path: clip.source_path });
+  const res = await apiPost("/api/stabilize", { path: clip.source_path, lossless: typeof isLosslessMasterSelected === "function" ? isLosslessMasterSelected() : true });
   if (!res.ok) {
     state.stabStatus = `Stabilization error: ${res.error}`;
     ensureStabStatusEl();
