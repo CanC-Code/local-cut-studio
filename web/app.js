@@ -605,6 +605,21 @@ window.addEventListener("pointerup", () => {
   moveClipDrag = null;
 });
 
+window.seekTimelineSec = (sec) => {
+  const target = Math.max(0, Number(sec || 0));
+  if (videoPlayer) {
+    if (videoPlayer.readyState > 0 && videoPlayer.duration) {
+      videoPlayer.currentTime = Math.min(videoPlayer.duration, target);
+    } else {
+      videoPlayer.currentTime = target;
+    }
+  }
+  const line = document.getElementById("tlPlayheadLine");
+  if (line) {
+    line.style.left = `${Math.round(target * 24)}px`;
+  }
+};
+
 function renderTimeline() {
   if (!timelineTrack || !clipCount) return;
   clipCount.textContent = String(state.clips.length);
@@ -645,7 +660,9 @@ function renderTimeline() {
 
   const ticks = [];
   for (let sec = 0; sec <= Math.ceil(maxEndSec); sec += 5) {
-    ticks.push(`<span style="position:absolute;left:${sec * pxPerSec}px;font-size:0.72rem;color:var(--muted);">${sec}s</span>`);
+    ticks.push(
+      `<button type="button" style="position:absolute;left:${sec * pxPerSec}px;transform:translateX(-50%);background:none;border:none;padding:0;font-size:0.72rem;color:var(--muted);cursor:pointer;" onclick="seekTimelineSec(${sec})">${sec}s</button>`
+    );
   }
 
   const lanesHtml = Array.from({ length: tracksCount }, (_, tIdx) => {
@@ -693,12 +710,16 @@ function renderTimeline() {
     `;
   }).join("");
 
+  const curPlayheadSec = Number((videoPlayer && videoPlayer.currentTime) || 0);
   timelineTrack.innerHTML = `
     <div style="overflow-x:auto;padding-bottom:4px;">
-      <div style="position:relative;height:18px;margin-left:62px;margin-bottom:4px;width:${laneWidthPx}px;">
+      <div style="position:relative;height:20px;margin-left:62px;margin-bottom:4px;width:${laneWidthPx}px;">
         ${ticks.join("")}
       </div>
-      ${lanesHtml}
+      <div style="position:relative;margin-left:62px;width:${laneWidthPx}px;">
+        <div id="tlPlayheadLine" style="position:absolute;top:0;bottom:0;left:${Math.round(curPlayheadSec * pxPerSec)}px;width:2px;background:#ef4444;pointer-events:none;z-index:5;"></div>
+        ${lanesHtml.replaceAll('style="display:flex;align-items:stretch;gap:8px;margin-bottom:8px;"', 'style="display:flex;align-items:stretch;gap:8px;margin-bottom:8px;margin-left:-62px;"')}
+      </div>
     </div>
   `;
 
@@ -761,6 +782,8 @@ videoPlayer.addEventListener("timeupdate", () => {
   const cur = videoPlayer.currentTime || 0;
   const dur = videoPlayer.duration || 0;
   if (timecodeLabel) timecodeLabel.textContent = `${cur.toFixed(2)}s / ${dur.toFixed(2)}s`;
+  const phLine = document.getElementById("tlPlayheadLine");
+  if (phLine) phLine.style.left = `${Math.round(cur * 24)}px`;
   const clip = selectedClip();
   if (clip && clip.end_sec != null && cur >= Number(clip.end_sec) && !videoPlayer.paused) {
     videoPlayer.pause();
@@ -1254,4 +1277,13 @@ document.querySelectorAll("#pipPresetRow button[data-pip]").forEach((btn) => {
     renderTimeline();
     log(`Applied PiP preset (${Math.round(x * 100)}%, ${Math.round(y * 100)}%, w=${Math.round(w * 100)}%)`);
   });
+});
+
+document.getElementById("alignToPlayheadBtn")?.addEventListener("click", () => {
+  const clip = selectedClip();
+  if (!clip) return;
+  const cur = Number((videoPlayer && videoPlayer.currentTime) || 0);
+  clip.timeline_start_sec = Number(Math.max(0, cur).toFixed(1));
+  renderTimeline();
+  log(`Aligned clip #${state.selectedIdx + 1} to playhead at ${clip.timeline_start_sec.toFixed(1)}s`);
 });
