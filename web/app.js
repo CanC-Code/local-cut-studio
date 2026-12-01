@@ -487,6 +487,19 @@ function renderInspector() {
   if (inspMute) inspMute.checked = Boolean(clip.muted);
   if (inspTransition) inspTransition.value = clip.transition || "none";
   if (inspTransDur) inspTransDur.value = clip.transition_sec ?? 0.5;
+  syncTrackSelectOptions();
+  const cTrack = Number(clip.track || 0);
+  const elTrack = document.getElementById("inspTrack");
+  const elOffset = document.getElementById("inspOffset");
+  const elPipW = document.getElementById("inspPipW");
+  const elPipX = document.getElementById("inspPipX");
+  const elPipY = document.getElementById("inspPipY");
+  if (elTrack) elTrack.value = String(cTrack);
+  if (elOffset) elOffset.value = Number(clip.timeline_start_sec ?? 0).toFixed(1);
+  const pip = clip.pip || (cTrack > 0 ? { x: 0.68, y: 0.68, w: 0.28 } : { x: 0, y: 0, w: 1 });
+  if (elPipW) elPipW.value = String(Math.round((pip.w ?? 1) * 100));
+  if (elPipX) elPipX.value = String(Math.round((pip.x ?? 0) * 100));
+  if (elPipY) elPipY.value = String(Math.round((pip.y ?? 0) * 100));
 
   const c = clip.crop || { x: 0, y: 0, w: 1, h: 1 };
   if (cropX) cropX.value = Math.round((c.x || 0) * 100);
@@ -497,45 +510,149 @@ function renderInspector() {
   ensureStabStatusEl();
 }
 
+let moveClipDrag = null;
+
+window.cycleClipTrack = (e, idx) => {
+  e.stopPropagation();
+  const clip = state.clips[idx];
+  if (!clip) return;
+  const totalTracks = Math.max(2, Number(state.trackCount || 2));
+  const nextTrack = (Number(clip.track || 0) + 1) % totalTracks;
+  clip.track = nextTrack;
+  state.activeTrack = nextTrack;
+  state.selectedIdx = idx;
+  if (nextTrack > 0 && (!clip.pip || clip.pip.w >= 0.99)) {
+    clip.pip = { x: 0.68, y: 0.68, w: 0.28 };
+  }
+  renderTimeline();
+  log(`Moved clip #${idx + 1} to track V${nextTrack + 1}`);
+};
+
+window.startClipMoveDrag = (e, idx) => {
+  if (e.target.closest(".trim-handle") || e.target.closest("button")) return;
+  const clip = state.clips[idx];
+  if (!clip) return;
+  state.selectedIdx = idx;
+  const origStart = Number(clip.timeline_start_sec ?? 0);
+  moveClipDrag = { idx, startX: e.clientX, origStart };
+  e.currentTarget.setPointerCapture(e.pointerId);
+};
+
+window.addEventListener("pointermove", (e) => {
+  if (!moveClipDrag) return;
+  const clip = state.clips[moveClipDrag.idx];
+  if (!clip) return;
+  const deltaSec = (e.clientX - moveClipDrag.startX) / 24;
+  clip.timeline_start_sec = Number(Math.max(0, moveClipDrag.origStart + deltaSec).toFixed(1));
+  renderTimeline();
+});
+
+window.addEventListener("pointerup", () => {
+  if (moveClipDrag) {
+    const clip = state.clips[moveClipDrag.idx];
+    if (clip) {
+      log(`Aligned clip #${moveClipDrag.idx + 1} at ${Number(clip.timeline_start_sec || 0).toFixed(1)}s on V${Number(clip.track || 0) + 1}`);
+    }
+    moveClipDrag = null;
+  }
+});
+
 function renderTimeline() {
   if (!timelineTrack || !clipCount) return;
   clipCount.textContent = String(state.clips.length);
+  syncTrackSelectOptions();
   if (state.clips.length === 0) {
     timelineTrack.innerHTML = `<div class="meta">Add imported footage to the timeline to cut, trim, stitch, and export.</div>`;
     renderInspector();
     return;
   }
 
-  timelineTrack.innerHTML = state.clips
-    .map((clip, idx) => {
-      const sel = idx === state.selectedIdx ? "selected" : "";
-      const probe = clip.probe || {};
-      const total = Math.max(0.2, Number(probe.duration || 10));
-      const s = Math.max(0, Number(clip.start_sec ?? 0));
-      const e = clip.end_sec != null ? Math.min(total, Number(clip.end_sec)) : total;
-      const activeDur = Math.max(0.1, e - s);
-      const widthPx = Math.max(155, Math.min(460, Math.round(activeDur * 18)));
-      const trk = Number(clip.track || 0);
-      const badges = [`V${trk + 1}`, `${s.toFixed(1)}s–${e.toFixed(1)}s`, `${activeDur.toFixed(1)}s`];
-      if (clip.transition && clip.transition !== "none" && idx > 0) badges.push(clip.transition);
-      if (isCropped(clip.crop)) badges.push("crop");
-      if (clip.speed !== 1) badges.push(`${clip.speed}x`);
-      if (clip.muted) badges.push("muted");
-      const name = (clip.source_path || "").split("/").pop();
-      return `
-        <div class="tl-clip ${sel}" style="width: ${widthPx}px;" onclick="selectClip(${idx})">
-          <div class="trim-handle start" title="Drag left/right to trim start" onpointerdown="startTrimDrag(event, ${idx}, 'start')">[</div>
-          <div style="font-size: 0.82rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-            #${idx + 1} ${name}
+  const pxPerSec = 24;
+  const tracksCount = Math.max(2, Number(state.trackCount || 2));
+
+  // Compute sequential defaults for track 0 if timeline_start_sec is unset
+  let runningBaseSec = 0;
+  const clipPlacements = state.clips.map((clip, idx) => {
+    const probe = clip.probe || {};
+    const total = Math.max(0.2, Number(probe.duration || 10));
+    const s = Math.max(0, Number(clip.start_sec ?? 0));
+    const e = clip.end_sec != null ? Math.min(total, Number(clip.end_sec)) : total;
+    const speed = Number(clip.speed || 1) || 1;
+    const activeDur = Math.max(0.1, (e - s) / speed);
+    const trk = Math.max(0, Number(clip.track || 0));
+    if (clip.timeline_start_sec == null) {
+      clip.timeline_start_sec = trk === 0 ? Number(runningBaseSec.toFixed(2)) : 0;
+    }
+    if (trk === 0) {
+      runningBaseSec += activeDur;
+    }
+    return { clip, idx, s, e, activeDur, trk, startAt: Math.max(0, Number(clip.timeline_start_sec || 0)) };
+  });
+
+  const maxEndSec = Math.max(
+    10,
+    ...clipPlacements.map((p) => p.startAt + p.activeDur + 2)
+  );
+  const laneWidthPx = Math.max(460, Math.ceil(maxEndSec * pxPerSec));
+
+  const ticks = [];
+  for (let sec = 0; sec <= Math.ceil(maxEndSec); sec += 5) {
+    ticks.push(`<span style="position:absolute;left:${sec * pxPerSec}px;font-size:0.72rem;color:var(--muted);">${sec}s</span>`);
+  }
+
+  const lanesHtml = Array.from({ length: tracksCount }, (_, tIdx) => {
+    const isActiveLane = Number(state.activeTrack || 0) === tIdx;
+    const laneClips = clipPlacements
+      .filter((p) => p.trk === tIdx)
+      .map(({ clip, idx, s, e, activeDur, startAt }) => {
+        const sel = idx === state.selectedIdx ? "selected" : "";
+        const leftPx = Math.round(startAt * pxPerSec);
+        const widthPx = Math.max(130, Math.round(activeDur * pxPerSec));
+        const badges = [`@${startAt.toFixed(1)}s`, `${activeDur.toFixed(1)}s`];
+        if (tIdx > 0) badges.push("PiP");
+        if (isCropped(clip.crop)) badges.push("crop");
+        if (clip.speed !== 1) badges.push(`${clip.speed}x`);
+        if (clip.muted) badges.push("muted");
+        const name = (clip.source_path || "").split("/").pop();
+        return `
+          <div class="tl-clip ${sel}" style="position:absolute;left:${leftPx}px;width:${widthPx}px;top:6px;bottom:6px;touch-action:none;"
+               onclick="selectClip(${idx})" onpointerdown="startClipMoveDrag(event, ${idx})">
+            <div class="trim-handle start" title="Drag left/right to trim start" onpointerdown="startTrimDrag(event, ${idx}, 'start')">[</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+              <span style="font-size:0.8rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">#${idx + 1} ${name}</span>
+              <button type="button" class="secondary" style="padding:2px 6px;font-size:0.7rem;" onclick="cycleClipTrack(event, ${idx})" title="Switch track">V${tIdx + 1}⇄</button>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;">
+              ${badges.map((b) => `<span class="badge">${b}</span>`).join("")}
+            </div>
+            <div class="trim-handle end" title="Drag left/right to trim end" onpointerdown="startTrimDrag(event, ${idx}, 'end')">]</div>
           </div>
-          <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px;">
-            ${badges.map((b) => `<span class="badge">${b}</span>`).join("")}
-          </div>
-          <div class="trim-handle end" title="Drag left/right to trim end" onpointerdown="startTrimDrag(event, ${idx}, 'end')">]</div>
+        `;
+      })
+      .join("");
+
+    return `
+      <div style="display:flex;align-items:stretch;gap:8px;margin-bottom:8px;">
+        <button type="button" class="${isActiveLane ? "" : "secondary"}"
+                style="min-width:54px;padding:6px;font-size:0.78rem;align-self:stretch;"
+                onclick="state.activeTrack=${tIdx};renderTimeline();">
+          V${tIdx + 1}
+        </button>
+        <div style="position:relative;flex:1;min-height:76px;width:${laneWidthPx}px;background:var(--bg);border:1px solid ${isActiveLane ? "var(--accent)" : "var(--border)"};border-radius:8px;overflow:visible;">
+          ${laneClips}
         </div>
-      `;
-    })
-    .join("");
+      </div>
+    `;
+  }).join("");
+
+  timelineTrack.innerHTML = `
+    <div style="overflow-x:auto;padding-bottom:4px;">
+      <div style="position:relative;height:18px;margin-left:62px;margin-bottom:4px;width:${laneWidthPx}px;">
+        ${ticks.join("")}
+      </div>
+      ${lanesHtml}
+    </div>
+  `;
 
   renderInspector();
 }

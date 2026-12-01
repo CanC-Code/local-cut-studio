@@ -336,7 +336,7 @@ def build_filtered_concat_command(
             ovr_scaled = f"[ovrs{idx}]"
             ovr_out = f"[ovro{idx}]"
             filters.append(
-                f"[v{idx}]scale=trunc({target_w}*{pw:.4f}/2)*2:-2,"
+                f"[v{idx}]scale=trunc({target_w}*{pw:.4f}/2)*2:-2,setsar=1,"
                 f"setpts=PTS-STARTPTS+{t_off:.3f}/TB{ovr_scaled}"
             )
             filters.append(
