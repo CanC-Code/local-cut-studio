@@ -429,6 +429,22 @@ function applyMonitorAspect(clip) {
   }
 }
 
+function syncCropSlidersFromClip(clip) {
+  const c = (clip && clip.crop) || { x: 0, y: 0, w: 1, h: 1 };
+  const xPct = Math.round(Number(c.x || 0) * 100);
+  const yPct = Math.round(Number(c.y || 0) * 100);
+  const wPct = Math.round(Number(c.w ?? 1) * 100);
+  const hPct = Math.round(Number(c.h ?? 1) * 100);
+  if (typeof cropX !== "undefined" && cropX) cropX.value = xPct;
+  if (typeof cropY !== "undefined" && cropY) cropY.value = yPct;
+  if (typeof cropW !== "undefined" && cropW) cropW.value = wPct;
+  if (typeof cropH !== "undefined" && cropH) cropH.value = hPct;
+  const badge = document.getElementById("cropSummaryBadge");
+  if (badge) {
+    badge.textContent = `Crop ${wPct}%×${hPct}% @ (${xPct}%,${yPct}%)`;
+  }
+}
+
 function updateCropBoxOverlay() {
   const clip = selectedClip();
   if (!clip || !state.cropOverlayVisible) {
@@ -448,6 +464,7 @@ function updateCropBoxOverlay() {
   cropBox.style.top = `${y * 100}%`;
   cropBox.style.width = `${w * 100}%`;
   cropBox.style.height = `${h * 100}%`;
+  syncCropSlidersFromClip({ ...clip, crop: { x, y, w, h } });
 
   const topPct = (y * 100).toFixed(1);
   const rightPct = ((1 - (x + w)) * 100).toFixed(1);
@@ -1394,6 +1411,7 @@ document.querySelectorAll("#cropPresetRow button[data-crop-ar]").forEach((btn) =
     const yNorm = Number(((1.0 - hNorm) / 2).toFixed(3));
     clip.crop = { x: xNorm, y: yNorm, w: Number(wNorm.toFixed(3)), h: Number(hNorm.toFixed(3)) };
     state.cropOverlayVisible = true;
+    syncCropSlidersFromClip(clip);
     renderTimeline();
     updateCropBoxOverlay();
     log(`Applied ${ar} centered crop to clip #${state.selectedIdx + 1}`);
