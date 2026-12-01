@@ -360,7 +360,7 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                     "job_id": job.id,
                     "output": str(out_path),
                     "export_url": f"/media/export/{out_path.name}",
-                    "encoder": ENCODER_PROFILE.name,
+                    "encoder": stab_profile.name,
                 }
             )
             return
