@@ -683,70 +683,20 @@
 </script>
   <script>
   (function () {
-    function logMsg(text) {
-      const box = document.getElementById("logBox");
-      if (!box) return;
-      const ts = new Date().toTimeString().slice(0, 8);
-      const prefix = box.textContent && box.textContent !== "Ready." ? box.textContent + "\n" : "";
-      box.textContent = prefix + `[${ts}] ${text}`;
-      box.scrollTop = box.scrollHeight;
-    }
-
-    function bindImportButton() {
+    function bindPickerOnly() {
       const inp = document.getElementById("nativeFileInput");
       const btn = document.getElementById("selectFileBtn") || document.getElementById("pickFileBtn");
-      if (!inp || !btn || btn.dataset.directBound === "1") return;
-      btn.dataset.directBound = "1";
-
+      if (!inp || !btn || btn.dataset.pickerOnly === "1") return;
+      btn.dataset.pickerOnly = "1";
       btn.addEventListener("click", (ev) => {
         ev.preventDefault();
-        ev.stopPropagation();
         inp.click();
       });
-
-      inp.addEventListener("change", async () => {
-        const file = inp.files && inp.files[0];
-        if (!file) return;
-        logMsg(`Uploading ${file.name} (${(file.size / (1024 * 1024)).toFixed(1)} MB)...`);
-        try {
-          const resp = await fetch("/api/upload", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/octet-stream",
-              "X-Filename": encodeURIComponent(file.name),
-            },
-            body: file,
-          });
-          const data = await resp.json();
-          if (!data.ok || !data.path) {
-            logMsg(`Upload failed: ${data.error || "unknown error"}`);
-          } else {
-            logMsg(`Uploaded ${file.name} -> ${data.path}`);
-            const pathInp = document.getElementById("clipPathInput");
-            const addBtn = document.getElementById("addClipBtn");
-            if (pathInp && addBtn) {
-              pathInp.value = data.path;
-              addBtn.click();
-            } else {
-              await fetch("/api/probe", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ path: data.path }),
-              });
-            }
-          }
-        } catch (err) {
-          logMsg(`Upload error: ${err && err.message ? err.message : err}`);
-        } finally {
-          inp.value = "";
-        }
-      });
     }
-
     if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", bindImportButton);
+      document.addEventListener("DOMContentLoaded", bindPickerOnly);
     } else {
-      bindImportButton();
+      bindPickerOnly();
     }
   })();
 </script>

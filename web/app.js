@@ -306,6 +306,15 @@ window.previewImported = (idx) => {
 };
 
 async function importClipByPath(p, autoTimeline = true) {
+  const normPath = String(p || "").trim().replace(/\\/g, "/");
+  if (!normPath) return;
+  window.__recentImports = window.__recentImports || new Map();
+  const prevAt = window.__recentImports.get(normPath) || 0;
+  if (Date.now() - prevAt < 2500) {
+    return;
+  }
+  window.__recentImports.set(normPath, Date.now());
+
   if (!p) return;
   log(`Probing ${p}...`);
   const res = await apiPost("/api/probe", { path: p });
