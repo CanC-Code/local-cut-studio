@@ -169,6 +169,30 @@ async function refreshStatus() {
   }
 }
 
+function markSourceProxyReady(sourcePath, proxyUrl = "") {
+  const normTarget = String(sourcePath || "").replace(/\\/g, "/");
+  let updated = false;
+  for (const item of state.importedClips) {
+    const normItem = String(item.source_path || "").replace(/\\/g, "/");
+    if (normTarget && normItem === normTarget) {
+      item.proxy_ready = true;
+      if (proxyUrl) item.proxy_url = proxyUrl;
+      updated = true;
+    }
+  }
+  for (const clip of state.clips) {
+    const normClip = String(clip.source_path || "").replace(/\\/g, "/");
+    if (normTarget && normClip === normTarget) {
+      clip.proxy_ready = true;
+      if (proxyUrl) clip.proxy_url = proxyUrl;
+      updated = true;
+    }
+  }
+  if (updated) {
+    renderFootageBin();
+  }
+}
+
 function renderFootageBin() {
   if (!footageGrid || !footageCount) return;
   footageCount.textContent = String(state.importedClips.length);
@@ -312,7 +336,7 @@ async function importClipByPath(p, autoTimeline = true) {
         log(`Proxy failed: ${err}`);
         return;
       }
-      item.proxy_ready = true; renderFootageBin();
+      markSourceProxyReady(item.source_path, item.proxy_url);
       for (const c of state.clips) {
         if (c.source_path === item.source_path) {
           c.proxy_ready = true;
