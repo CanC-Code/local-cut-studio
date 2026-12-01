@@ -83,6 +83,26 @@ def build_proxy_command(source_path: Path, proxy_out: Path, profile: EncoderProf
     ]
 
 
+def resolve_cross_platform_path(raw_path: str, search_dirs: list[Path] | None = None) -> Path:
+    cleaned = (raw_path or "").strip().replace("\\", "/")
+    candidate = Path(cleaned)
+    if candidate.exists():
+        return candidate.resolve()
+
+    base_name = Path(cleaned).name
+    if base_name and search_dirs:
+        for d in search_dirs:
+            if d and d.exists():
+                direct = d / base_name
+                if direct.exists():
+                    return direct.resolve()
+                for found in d.rglob(base_name):
+                    if found.is_file():
+                        return found.resolve()
+
+    return candidate
+
+
 def _has_active_crop(crop: dict | None) -> bool:
     if not crop:
         return False

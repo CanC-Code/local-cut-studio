@@ -67,3 +67,12 @@ def detect_encoder_profile(prefer_hevc: bool = False) -> EncoderProfile:
         hwaccel_args=[],
         video_args=["-c:v", "libx264", "-crf", "17", "-preset", "medium", "-threads", "2"],
     )
+
+
+def lossless_master_profile() -> EncoderProfile:
+    # Mathematically lossless H.264 (-crf 0) with 2-thread cap for Termux & cross-platform parity
+    return EncoderProfile(
+        name="libx264_lossless",
+        hwaccel_args=[],
+        video_args=["-c:v", "libx264", "-crf", "0", "-preset", "ultrafast", "-threads", "2"],
+    )
