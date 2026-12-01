@@ -1090,7 +1090,7 @@ document.getElementById("deleteClipBtn")?.addEventListener("click", () => {
   loadSelectedClipIntoMonitor();
 });
 
-document.getElementById("stabilizeBtn")?.addEventListener("click", async () => {
+document.getElementById("stabilizeClipBtn")?.addEventListener("click", async () => {
   const clip = selectedClip() || (Array.isArray(state.clips) && state.clips[0]) || null;
   if (!clip) {
     log("Stabilize: select or add a clip to the timeline first.");
@@ -1116,9 +1116,7 @@ document.getElementById("stabilizeBtn")?.addEventListener("click", async () => {
     res.job_id,
     async (err, job) => {
       if (err) {
-        const expectedOut = (clip.source_path || "")
-          .replace(/^.*\//, "/storage/emulated/0/git/local-cut-studio/exports/")
-          .replace(/\.[^.]+$/, "_stabilized.mp4");
+        const expectedOut = res.output || "";
         const checkProbe = await apiPost("/api/probe", { path: expectedOut });
         if (checkProbe && checkProbe.ok) {
           state.stabStatus = `Found completed stabilization: ${expectedOut.split("/").pop()}`;
@@ -1236,7 +1234,7 @@ document.getElementById("exportBtn")?.addEventListener("click", async () => {
     const e = c.end_sec != null ? Number(c.end_sec) : Number((c.probe && c.probe.duration) || 10);
     return acc + Math.max(0.2, (e - s) / (c.speed || 1));
   }, 0);
-  const estExportSec = Math.max(5, Math.round(totalSegDur * (res.mode && res.mode.includes("Lossless") ? 0.15 : 1.1)));
+  const estExportSec = Math.max(5, Math.round(totalSegDur * (res.mode === "lossless_copy" ? 0.15 : 1.1)));
 
   pollJob(
     res.job_id,
@@ -1328,7 +1326,7 @@ async function refreshExportsShelf() {
 document.getElementById("refreshExportsBtn")?.addEventListener("click", refreshExportsShelf);
 
 function isLosslessMasterSelected() {
-  const el = document.getElementById("losslessModeCheck");
+  const el = document.getElementById("losslessMasterChk");
   return Boolean(el && el.checked);
 }
 
@@ -1460,4 +1458,8 @@ document.getElementById("toggleMediaBinBtn")?.addEventListener("click", (e) => {
   if (!drawer) return;
   drawer.classList.toggle("collapsed");
   e.currentTarget.textContent = drawer.classList.contains("collapsed") ? "▸" : "▾";
+});
+
+document.getElementById("losslessMasterChk")?.addEventListener("change", () => {
+  if (typeof renderTimeline === "function") renderTimeline();
 });
