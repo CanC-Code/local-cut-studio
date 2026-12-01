@@ -354,7 +354,7 @@ async function importClipByPath(p, autoTimeline = true) {
   }
 }
 
-document.getElementById("pickFileBtn").addEventListener("click", () => nativeFileInput.click());
+document.getElementById("pickFileBtn")?.addEventListener("click", () => nativeFileInput.click());
 nativeFileInput.addEventListener("change", async () => {
   const file = nativeFileInput.files && nativeFileInput.files[0];
   if (!file) return;
@@ -882,26 +882,26 @@ videoPlayer.addEventListener("timeupdate", () => {
   }
 });
 
-document.getElementById("addClipBtn").addEventListener("click", async () => {
+document.getElementById("addClipBtn")?.addEventListener("click", async () => {
   const p = clipPathInput.value.trim();
   if (!p) return;
   await importClipByPath(p, true);
   clipPathInput.value = "";
 });
 
-document.getElementById("toggleBrowseBtn").addEventListener("click", async () => {
+document.getElementById("toggleBrowseBtn")?.addEventListener("click", async () => {
   browserBox.classList.toggle("open");
   if (browserBox.classList.contains("open")) {
     await browseDirectory(clipPathInput.value.trim());
   }
 });
 
-document.getElementById("clearCacheBtn").addEventListener("click", async () => {
+document.getElementById("clearCacheBtn")?.addEventListener("click", async () => {
   const res = await apiPost("/api/cache/clear", {});
   if (res.ok) log(`Cleared ${res.removed_files} cached proxy/temp files.`);
 });
 
-document.getElementById("setInBtn").addEventListener("click", () => {
+document.getElementById("setInBtn")?.addEventListener("click", () => {
   const clip = selectedClip();
   if (!clip) return;
   const t = Number(videoPlayer.currentTime.toFixed(2));
@@ -911,7 +911,7 @@ document.getElementById("setInBtn").addEventListener("click", () => {
   log(`Set clip #${state.selectedIdx + 1} start to ${clip.start_sec.toFixed(2)}s`);
 });
 
-document.getElementById("setOutBtn").addEventListener("click", () => {
+document.getElementById("setOutBtn")?.addEventListener("click", () => {
   const clip = selectedClip();
   if (!clip) return;
   const t = Number(videoPlayer.currentTime.toFixed(2));
@@ -921,7 +921,7 @@ document.getElementById("setOutBtn").addEventListener("click", () => {
   log(`Set clip #${state.selectedIdx + 1} end to ${clip.end_sec.toFixed(2)}s`);
 });
 
-document.getElementById("cutInPlaceBtn").addEventListener("click", () => {
+document.getElementById("cutInPlaceBtn")?.addEventListener("click", () => {
   const clip = selectedClip();
   if (!clip) return;
   const t = Number(videoPlayer.currentTime.toFixed(2));
@@ -942,7 +942,7 @@ document.getElementById("cutInPlaceBtn").addEventListener("click", () => {
   log(`Cut clip in place at ${t.toFixed(2)}s → two segments created.`);
 });
 
-document.getElementById("toggleCropBtn").addEventListener("click", () => {
+document.getElementById("toggleCropBtn")?.addEventListener("click", () => {
   state.cropOverlayVisible = !state.cropOverlayVisible;
   updateCropBoxOverlay();
 });
@@ -973,7 +973,7 @@ function syncCropFromSliders() {
   if (el) el.addEventListener("input", syncCropFromSliders);
 });
 
-document.getElementById("resetCropBtn").addEventListener("click", () => {
+document.getElementById("resetCropBtn")?.addEventListener("click", () => {
   const clip = selectedClip();
   if (!clip) return;
   clip.crop = { x: 0, y: 0, w: 1, h: 1 };
@@ -1033,7 +1033,7 @@ inspTransDur.addEventListener("change", () => {
   }
 });
 
-document.getElementById("moveLeftBtn").addEventListener("click", () => {
+document.getElementById("moveLeftBtn")?.addEventListener("click", () => {
   const i = state.selectedIdx;
   if (i <= 0) return;
   [state.clips[i - 1], state.clips[i]] = [state.clips[i], state.clips[i - 1]];
@@ -1041,7 +1041,7 @@ document.getElementById("moveLeftBtn").addEventListener("click", () => {
   renderTimeline();
 });
 
-document.getElementById("moveRightBtn").addEventListener("click", () => {
+document.getElementById("moveRightBtn")?.addEventListener("click", () => {
   const i = state.selectedIdx;
   if (i < 0 || i >= state.clips.length - 1) return;
   [state.clips[i + 1], state.clips[i]] = [state.clips[i], state.clips[i + 1]];
@@ -1061,7 +1061,7 @@ document.getElementById("duplicateClipBtn")?.addEventListener("click", () => {
   log(`Duplicated clip #${i + 1} → #${state.selectedIdx + 1}`);
 });
 
-document.getElementById("deleteClipBtn").addEventListener("click", () => {
+document.getElementById("deleteClipBtn")?.addEventListener("click", () => {
   const i = state.selectedIdx;
   if (i < 0) return;
   state.clips.splice(i, 1);
@@ -1070,7 +1070,7 @@ document.getElementById("deleteClipBtn").addEventListener("click", () => {
   loadSelectedClipIntoMonitor();
 });
 
-document.getElementById("stabilizeBtn").addEventListener("click", async () => {
+document.getElementById("stabilizeBtn")?.addEventListener("click", async () => {
   const clip = selectedClip();
   if (!clip) return;
   const shortName = (clip.source_path || "").split("/").pop();
@@ -1147,7 +1147,7 @@ document.getElementById("stabilizeBtn").addEventListener("click", async () => {
   );
 });
 
-document.getElementById("saveProjectBtn").addEventListener("click", () => {
+document.getElementById("saveProjectBtn")?.addEventListener("click", () => {
   const blob = new Blob([JSON.stringify({ clips: state.clips }, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -1158,7 +1158,7 @@ document.getElementById("saveProjectBtn").addEventListener("click", () => {
 });
 
 const loadEdlFile = document.getElementById("loadEdlFile");
-document.getElementById("loadProjectBtn").addEventListener("click", () => loadEdlFile.click());
+document.getElementById("loadProjectBtn")?.addEventListener("click", () => loadEdlFile.click());
 loadEdlFile.addEventListener("change", async () => {
   const file = loadEdlFile.files && loadEdlFile.files[0];
   if (!file) return;
@@ -1181,7 +1181,7 @@ loadEdlFile.addEventListener("change", async () => {
   loadEdlFile.value = "";
 });
 
-document.getElementById("exportBtn").addEventListener("click", async () => {
+document.getElementById("exportBtn")?.addEventListener("click", async () => {
   if (state.clips.length === 0) {
     log("Add at least one clip to export.");
     return;
