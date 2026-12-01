@@ -1,480 +1,566 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>local-cut-studio</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%233b82f6'/><polygon points='12,9 24,16 12,23' fill='white'/></svg>" />
-  <style>
-    :root {
-      --bg: #0c0f14;
-      --panel: #151a22;
-      --panel-2: #1c222d;
-      --border: #2a3444;
-      --text: #e6edf3;
-      --muted: #93a1b5;
-      --accent: #3b82f6;
-      --ok: #22c55e;
-      --warn: #f59e0b;
-      --err: #ef4444;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      padding: 12px;
-    }
-    header {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 14px;
-      padding-bottom: 10px;
-      border-bottom: 1px solid var(--border);
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-    }
-    .brand-icon {
-      width: 26px;
-      height: 26px;
-      border-radius: 7px;
-      background: linear-gradient(135deg, var(--accent), #2563eb);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-    h1 { margin: 0; font-size: 1.2rem; }
-    .pill-row { display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.76rem; color: var(--muted); }
-    .pill { background: var(--panel); border: 1px solid var(--border); border-radius: 999px; padding: 3px 9px; }
-    .grid {
-      display: grid;
-      grid-template-columns: 1.25fr 1fr;
-      gap: 12px;
-      margin-bottom: 12px;
-    }
-    @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
-    @media (min-width: 1200px) {
-      .grid { grid-template-columns: 1.4fr 1fr; gap: 16px; }
-      .monitor-wrap { max-height: 440px; }
-      pre { max-height: 180px; }
-    }
-    .exports-shelf {
-      display: flex;
-      gap: 8px;
-      overflow-x: auto;
-      padding: 6px 2px 2px;
-      margin-top: 6px;
-    }
-    .export-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 6px 10px;
-      font-size: 0.78rem;
-      white-space: nowrap;
-    }
-    .export-chip button {
-      padding: 3px 8px;
-      font-size: 0.74rem;
-    }
-    .panel {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 12px;
-      margin-bottom: 12px;
-    }
-    .panel-title {
-      font-size: 0.9rem;
-      font-weight: 700;
-      margin-bottom: 10px;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-    }
-    .monitor-wrap {
-      position: relative;
-      background: #000;
-      border-radius: 6px;
-      overflow: hidden;
-      aspect-ratio: 16 / 9;
-      max-height: 340px;
-      margin: 0 auto;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    video { width: 100%; height: 100%; object-fit: contain; display: block; }
-    .pip-preview-box {
-      position: absolute;
-      display: none;
-      border: 2px solid #38bdf8;
-      background: rgba(56, 189, 248, 0.14);
-      border-radius: 6px;
-      pointer-events: none;
-      z-index: 4;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-    }
-    .pip-preview-label {
-      position: absolute;
-      top: 4px;
-      left: 6px;
-      font-size: 0.68rem;
-      font-weight: 700;
-      color: #e0f2fe;
-      background: rgba(15, 23, 42, 0.78);
-      padding: 1px 5px;
-      border-radius: 4px;
-    }
-    .crop-box {
-      position: absolute;
-      border: 2px dashed var(--warn);
-      background: rgba(245, 158, 11, 0.14);
-      cursor: move;
-      display: none;
-      touch-action: none;
-    }
-    .crop-box.active { display: block; }
-    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
-    .slider-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px 12px;
-      margin-top: 8px;
-    }
-    .slider-cell { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.8rem; color: var(--muted); }
-    .slider-cell input[type="range"] { width: 92px; }
-    input, select, button {
-      background: var(--bg);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 7px 10px;
-      font-size: 0.84rem;
-    }
-    input[type="text"] { flex: 1; min-width: 130px; }
-    input[type="number"] { width: 76px; }
-    input[type="range"] { padding: 0; accent-color: var(--accent); }
-    button {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #fff;
-      cursor: pointer;
-      font-weight: 600;
-      transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
-    }
-    button:hover:not(:disabled) { filter: brightness(1.08); }
-    button:active:not(:disabled) { transform: translateY(1px); }
-    button.secondary:hover:not(:disabled) { background: #232b38; }
-    button.active-toggle {
-      border-color: var(--accent);
-      background: rgba(59, 130, 246, 0.22);
-      color: #bfdbfe;
-    }
-    .icon {
-      width: 14px;
-      height: 14px;
-      flex-shrink: 0;
-      stroke: currentColor;
-      fill: none;
-      stroke-width: 2;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #fff;
-      cursor: pointer;
-      font-weight: 600;
-    }
-    button.secondary { background: var(--panel-2); border-color: var(--border); color: var(--text); }
-    button.warn { background: transparent; border-color: var(--warn); color: #fcd34d; }
-    button.danger { background: transparent; border-color: var(--err); color: #fca5a5; }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    .browser-box {
-      display: none;
-      margin-top: 10px;
-      padding: 10px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      max-height: 220px;
-      overflow-y: auto;
-    }
-    .browser-box.open { display: block; }
-    .browse-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 6px 8px;
-      border-bottom: 1px solid rgba(255,255,255,0.05);
-      font-size: 0.82rem;
-      gap: 8px;
-    }
-    .footage-grid {
-      display: flex;
-      gap: 8px;
-      overflow-x: auto;
-      padding-bottom: 4px;
-    }
-    .footage-card {
-      min-width: 185px;
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 8px;
-      font-size: 0.8rem;
-    }
-    .timeline-track {
-      display: flex;
-      gap: 8px;
-      overflow-x: auto;
-      padding: 10px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      min-height: 96px;
-      align-items: stretch;
-      margin-top: 8px;
-    }
-    .tl-clip {
-      position: relative;
-      background: var(--panel-2);
-      border: 2px solid var(--border);
-      border-radius: 6px;
-      padding: 8px 14px;
-      min-width: 190px;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      user-select: none;
-    }
-    .tl-clip.selected { border-color: var(--accent); background: rgba(59, 130, 246, 0.16); }
-    .trim-handle {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      width: 12px;
-      background: rgba(245, 158, 11, 0.35);
-      cursor: ew-resize;
-      touch-action: none;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.7rem;
-      color: #fde68a;
-    }
-    .trim-handle.start { left: 0; border-radius: 4px 0 0 4px; border-right: 1px solid var(--warn); }
-    .trim-handle.end { right: 0; border-radius: 0 4px 4px 0; border-left: 1px solid var(--warn); }
-    .badge {
-      display: inline-block;
-      font-size: 0.72rem;
-      padding: 2px 6px;
-      border-radius: 4px;
-      background: rgba(255,255,255,0.08);
-      color: var(--muted);
-    }
-    .meta { font-size: 0.8rem; color: var(--muted); }
-    pre {
-      margin: 0;
-      max-height: 120px;
-      overflow-y: auto;
-      white-space: pre-wrap;
-      word-break: break-word;
-      font-size: 0.8rem;
-      color: var(--muted);
-    }
-  </style>
-</head>
-<body>
-  <header>
-    <div class="brand">
-      <span class="brand-icon" aria-hidden="true">
-        <svg class="icon" viewBox="0 0 24 24" style="stroke:#fff;width:15px;height:15px;">
-          <polygon points="6 4 20 12 6 20 6 4" fill="#fff" stroke="none"/>
-        </svg>
-      </span>
-      <h1>local-cut-studio</h1>
-    </div>
-    <div class="pill-row" id="statusBar">
-      <span class="pill">Connecting...</span>
-    </div>
-  </header>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>local-cut-studio</title>
+    <style>
+      :root {
+        --bg: #0b0e14;
+        --panel: #131823;
+        --panel-alt: #182030;
+        --border: #263147;
+        --text: #e6edf7;
+        --muted: #8fa1bf;
+        --accent: #3b82f6;
+        --accent-hover: #2563eb;
+        --warn: #f59e0b;
+        --danger: #ef4444;
+        --ok: #10b981;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        font-size: 14px;
+        line-height: 1.4;
+      }
+      header.studio-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 14px;
+        background: #0f141e;
+        border-bottom: 1px solid var(--border);
+        position: sticky;
+        top: 0;
+        z-index: 30;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 700;
+        font-size: 1.05rem;
+        letter-spacing: -0.01em;
+      }
+      .brand-badge {
+        background: var(--accent);
+        color: #fff;
+        border-radius: 6px;
+        padding: 2px 7px;
+        font-size: 0.78rem;
+      }
+      .status-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      .pill {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-size: 0.75rem;
+        color: var(--muted);
+      }
+      .pill strong { color: var(--text); }
+      .shell {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 12px;
+      }
+      .card-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .card-title {
+        font-weight: 700;
+        font-size: 0.92rem;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .meta {
+        color: var(--muted);
+        font-size: 0.78rem;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-top: 8px;
+      }
+      button {
+        background: var(--accent);
+        color: #fff;
+        border: 1px solid transparent;
+        border-radius: 7px;
+        padding: 7px 11px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      button:hover { background: var(--accent-hover); }
+      button.secondary {
+        background: var(--panel-alt);
+        border-color: var(--border);
+        color: var(--text);
+      }
+      button.secondary:hover { border-color: var(--accent); }
+      button.warn {
+        background: rgba(245, 158, 11, 0.14);
+        border-color: var(--warn);
+        color: #fcd34d;
+      }
+      button.danger {
+        background: rgba(239, 68, 68, 0.14);
+        border-color: var(--danger);
+        color: #fca5a5;
+      }
+      input[type="text"],
+      input[type="number"],
+      select {
+        background: var(--bg);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        padding: 6px 9px;
+        font-size: 0.8rem;
+      }
+      input[type="number"] { width: 74px; }
+      input[type="range"] { accent-color: var(--accent); }
+      .badge {
+        background: var(--panel-alt);
+        border: 1px solid var(--border);
+        color: var(--muted);
+        border-radius: 6px;
+        padding: 2px 7px;
+        font-size: 0.72rem;
+      }
+      /* Media Bin */
+      .media-drawer-body.collapsed { display: none; }
+      .browser-box {
+        display: none;
+        margin-top: 8px;
+        padding: 8px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        max-height: 210px;
+        overflow-y: auto;
+      }
+      .browser-box.open { display: block; }
+      .footage-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+        gap: 8px;
+        margin-top: 8px;
+      }
+      .footage-card {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 8px 10px;
+      }
+      /* Main Studio Split: Monitor + Tabbed Inspector */
+      .workspace-grid {
+        display: grid;
+        grid-template-columns: 1.25fr 1fr;
+        gap: 10px;
+        align-items: start;
+      }
+      @media (max-width: 820px) {
+        .workspace-grid { grid-template-columns: 1fr; }
+      }
+      .monitor-wrap {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        background: #05070b;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .monitor-wrap video {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        background: #000;
+      }
+      .crop-box {
+        display: none;
+        position: absolute;
+        border: 2px dashed #38bdf8;
+        box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+        pointer-events: none;
+        z-index: 4;
+      }
+      .crop-box.active { display: block; }
+      .pip-preview-box {
+        display: none;
+        position: absolute;
+        border: 2px solid #f59e0b;
+        background: rgba(245, 158, 11, 0.16);
+        color: #fef3c7;
+        font-size: 0.7rem;
+        font-weight: 700;
+        padding: 2px 5px;
+        pointer-events: none;
+        z-index: 5;
+      }
+      .pip-preview-box.active { display: block; }
+      /* Inspector Tabs */
+      .insp-tabs {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 4px;
+        background: var(--bg);
+        padding: 4px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        margin-bottom: 10px;
+      }
+      .insp-tab {
+        background: transparent;
+        border: none;
+        color: var(--muted);
+        padding: 6px 4px;
+        border-radius: 6px;
+        justify-content: center;
+        font-size: 0.76rem;
+      }
+      .insp-tab.active {
+        background: var(--accent);
+        color: #fff;
+      }
+      .insp-pane { display: none; }
+      .insp-pane.active { display: block; }
+      .field-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .field-box {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      /* Timeline */
+      .tl-track {
+        background: #070a10;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 8px;
+        min-height: 112px;
+      }
+      .tl-clip {
+        background: linear-gradient(180deg, #1d355e 0%, #152645 100%);
+        border: 1px solid #3b69b8;
+        border-radius: 7px;
+        padding: 6px 14px;
+        cursor: pointer;
+        user-select: none;
+      }
+      .tl-clip.selected {
+        border-color: #60a5fa;
+        box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.35);
+      }
+      .trim-handle {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(245, 158, 11, 0.35);
+        color: #fef3c7;
+        font-weight: 700;
+        font-size: 0.75rem;
+        cursor: ew-resize;
+      }
+      .trim-handle.start { left: 0; border-radius: 6px 0 0 6px; }
+      .trim-handle.end { right: 0; border-radius: 0 6px 6px 0; }
+      pre#logBox {
+        margin: 0;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 8px;
+        font-size: 0.75rem;
+        color: var(--muted);
+        max-height: 130px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="studio-bar">
+      <div class="brand">
+        <span class="brand-badge">▶</span>
+        <span>local-cut-studio</span>
+      </div>
+      <div class="status-pills" id="statusBar">
+        <span class="pill">FFmpeg: <strong id="ffmpegState">Checking...</strong></span>
+        <span class="pill">Encoder: <strong id="encoderState">Auto</strong></span>
+        <span class="pill">480p Proxy: <strong>Ready</strong></span>
+      </div>
+    </header>
 
-  <div class="panel">
-    <div class="row" style="margin-top: 0;">
-      <button id="pickFileBtn"><svg class="icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>Select Video File</button>
-      <input id="nativeFileInput" type="file" accept="video/*" style="display: none;" />
-      <button class="secondary" id="toggleBrowseBtn"><svg class="icon" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>Browse Folders</button>
-      <button class="secondary" id="clearCacheBtn"><svg class="icon" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>Clean Cache</button>
-    </div>
-    <div class="row">
-      <input id="clipPathInput" type="text" placeholder="Or paste/type local video path..." />
-      <button class="secondary" id="addClipBtn"><svg class="icon" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Add Path</button>
-    </div>
-    <div class="browser-box" id="browserBox"></div>
-  </div>
-
-  <div class="panel">
-    <div class="panel-title"><span>Imported Footage (<span id="footageCount">0</span>)</span></div>
-    <div class="footage-grid" id="footageGrid">
-      <div class="meta">No videos imported yet. Tap "Select Video File" or "Browse Server Folders".</div>
-    </div>
-  </div>
-
-  <div class="grid">
-    <div class="panel" style="margin-bottom: 0;">
-      <div class="panel-title">
-        <span>Preview Monitor <span id="previewLabel" class="meta">(480p proxy)</span></span>
-        <span id="timecodeLabel" class="meta">0.00s / 0.00s</span>
-      </div>
-      <div class="monitor-wrap" id="monitorWrap">
-        <video id="videoPlayer" controls playsinline></video>
-        <div class="crop-box" id="cropBox"></div>
-      </div>
-      <div class="row">
-        <button class="warn" id="cutInPlaceBtn"><svg class="icon" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>Cut at Playhead</button>
-        <button class="secondary" id="setInBtn"><svg class="icon" viewBox="0 0 24 24"><line x1="5" y1="4" x2="5" y2="20"/><polyline points="10 7 15 12 10 17"/></svg>Mark Start</button>
-        <button class="secondary" id="setOutBtn"><svg class="icon" viewBox="0 0 24 24"><polyline points="14 7 9 12 14 17"/><line x1="19" y1="4" x2="19" y2="20"/></svg>Mark End</button>
-      </div>
-      <div class="row">
-        <button class="secondary" id="toggleCropBtn"><svg class="icon" viewBox="0 0 24 24"><path d="M6.13 1L6 16a2 2 0 0 0 2 2h15"/><path d="M1 6.13L16 6a2 2 0 0 1 2 2v15"/></svg>Crop Box</button>
-        <button class="secondary" id="toggleAspectBtn"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/></svg>Aspect: Auto</button>
-      </div>
-    </div>
-
-    <div class="panel" style="margin-bottom: 0;">
-      <div class="panel-title">
-        <span>Clip Inspector</span>
-        <span id="modeBadge" class="badge">Lossless (-c copy)</span>
-      </div>
-      <div id="inspectorEmpty" class="meta">Select a clip on the timeline to drag its start/end edges, cut, crop, or set transitions.</div>
-      <div id="inspectorBody" style="display: none;">
-        <div class="meta" id="inspFile" style="margin-bottom: 6px; word-break: break-all;"></div>
-        <div class="row">
-          <label class="meta">Start(s): <input id="inspStart" type="number" step="0.1" min="0" /></label>
-          <label class="meta">End(s): <input id="inspEnd" type="number" step="0.1" min="0" /></label>
-          <label class="meta">Speed: <input id="inspSpeed" type="number" step="0.25" min="0.25" max="4" value="1" /></label>
+    <main class="shell">
+      <!-- 1. Collapsible Media Pool & Import Drawer -->
+      <section class="card">
+        <div class="card-head" style="margin-bottom: 0;">
+          <div class="card-title">
+            <span>Media Pool &amp; Import</span>
+            <span class="badge" id="footageCount">0</span>
+          </div>
+          <div class="row" style="margin-top: 0;">
+            <input id="nativeFileInput" type="file" accept="video/*,audio/*" style="display:none;" />
+            <button id="selectFileBtn">⬆ Import Video</button>
+            <button class="secondary" id="toggleBrowseBtn">📁 Server Folders</button>
+            <button class="secondary" id="clearCacheBtn">🗑 Clean Cache</button>
+            <button class="secondary" id="toggleMediaBinBtn" title="Collapse or expand media pool">▾</button>
+          </div>
         </div>
-        <div class="row">
-          <label class="meta">Vol: <input id="inspVolume" type="number" step="0.1" min="0" max="2" value="1" /></label>
-          <label class="meta"><input id="inspMute" type="checkbox" /> Mute</label>
+
+        <div id="mediaDrawerBody" class="media-drawer-body" style="margin-top: 8px;">
+          <div class="row" style="margin-top: 0;">
+            <input id="clipPathInput" type="text" style="flex:1;min-width:200px;" placeholder="Or paste/type local video path..." />
+            <button id="addClipBtn">+ Add Path</button>
+          </div>
+          <div class="browser-box" id="browserBox"></div>
+          <div class="footage-grid" id="footageGrid">
+            <div class="meta">No videos imported yet. Tap "Import Video" or "Server Folders".</div>
+          </div>
         </div>
-        <div class="row">
-          <label class="meta">Transition:
-            <select id="inspTransition">
-              <option value="none">None (Cut)</option>
-              <option value="fade">Crossfade</option>
-              <option value="dissolve">Dissolve</option>
-              <option value="wipeleft">Wipe Left</option>
-              <option value="wiperight">Wipe Right</option>
-              <option value="slideleft">Slide Left</option>
+      </section>
+
+      <!-- 2. Studio Split: Preview Monitor (Left) + Tabbed Clip Inspector (Right) -->
+      <section class="workspace-grid">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">Preview Monitor <span class="meta" id="previewLabel">(480p proxy)</span></div>
+            <span class="badge" id="timecodeLabel">0.00s / 0.00s</span>
+          </div>
+          <div class="monitor-wrap" id="monitorWrap">
+            <video id="videoPlayer" controls playsinline preload="metadata"></video>
+            <div class="crop-box" id="cropBox"></div>
+            <div class="pip-preview-box" id="pipPreviewBox">PiP</div>
+          </div>
+          <div class="row" style="justify-content: space-between;">
+            <div class="row" style="margin-top: 0;">
+              <button class="warn" id="cutInPlaceBtn">✂ Cut at Playhead</button>
+              <button class="secondary" id="setInBtn">|&gt; Mark Start</button>
+              <button class="secondary" id="setOutBtn">&lt;| Mark End</button>
+            </div>
+            <div class="row" style="margin-top: 0;">
+              <button class="secondary" id="toggleCropBtn">⛶ Crop Box</button>
+              <button class="secondary" id="toggleAspectBtn">▭ Aspect: AUTO</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">Clip Inspector</div>
+            <span class="badge" id="modeBadge">No clips</span>
+          </div>
+
+          <div id="inspectorEmpty" class="meta">
+            Select a clip on the timeline to trim, crop, position PiP, stabilize, or set transitions.
+          </div>
+
+          <div id="inspectorBody" style="display:none;">
+            <div class="meta" id="inspFile" style="margin-bottom:8px;word-break:break-all;"></div>
+
+            <div class="insp-tabs" id="inspTabBar">
+              <button type="button" class="insp-tab active" data-insp-tab="trim">Trim &amp; Audio</button>
+              <button type="button" class="insp-tab" data-insp-tab="crop">Crop &amp; Frame</button>
+              <button type="button" class="insp-tab" data-insp-tab="pip">Track &amp; PiP</button>
+              <button type="button" class="insp-tab" data-insp-tab="tools">Tools</button>
+            </div>
+
+            <!-- Tab 1: Trim & Audio -->
+            <div class="insp-pane active" data-insp-pane="trim">
+              <div class="field-grid">
+                <label class="field-box">
+                  <span class="meta">In Point (s)</span>
+                  <input id="inspStart" type="number" step="0.05" min="0" style="width:100%;" />
+                </label>
+                <label class="field-box">
+                  <span class="meta">Out Point (s)</span>
+                  <input id="inspEnd" type="number" step="0.05" min="0" style="width:100%;" />
+                </label>
+                <label class="field-box">
+                  <span class="meta">Playback Speed</span>
+                  <input id="inspSpeed" type="number" step="0.1" min="0.25" max="4" value="1" style="width:100%;" />
+                </label>
+                <label class="field-box">
+                  <span class="meta">Volume &amp; Mute</span>
+                  <div class="row" style="margin-top:0;">
+                    <input id="inspVolume" type="number" step="0.1" min="0" max="3" value="1" style="width:70px;" />
+                    <label class="meta"><input id="inspMute" type="checkbox" /> Mute</label>
+                  </div>
+                </label>
+              </div>
+              <div class="row">
+                <label class="meta">Transition:
+                  <select id="inspTransition">
+                    <option value="none">None (Cut)</option>
+                    <option value="fade">Crossfade</option>
+                    <option value="wipeleft">Wipe Left</option>
+                    <option value="wiperight">Wipe Right</option>
+                    <option value="slideleft">Slide Left</option>
+                  </select>
+                </label>
+                <label class="meta">Sec: <input id="inspTransDur" type="number" step="0.1" min="0.1" max="3" value="0.5" /></label>
+              </div>
+            </div>
+
+            <!-- Tab 2: Crop & Framing -->
+            <div class="insp-pane" data-insp-pane="crop">
+              <div class="meta" id="cropSummaryBadge" style="margin-bottom:6px;">Crop 100%×100% @ (0%,0%)</div>
+              <div class="row" id="cropPresetRow" style="margin-top:0;margin-bottom:8px;">
+                <button type="button" class="secondary" data-crop-ar="16:9">16:9</button>
+                <button type="button" class="secondary" data-crop-ar="9:16">9:16</button>
+                <button type="button" class="secondary" data-crop-ar="1:1">1:1</button>
+                <button type="button" class="secondary" id="resetCropBtn">Reset</button>
+                <button type="button" class="secondary" id="moveLeftBtn">&lt; Pan</button>
+                <button type="button" class="secondary" id="moveRightBtn">Pan &gt;</button>
+              </div>
+              <div class="field-grid">
+                <label class="field-box"><span class="meta">Crop X%</span><input id="cropX" type="range" min="0" max="85" value="0" /></label>
+                <label class="field-box"><span class="meta">Crop Y%</span><input id="cropY" type="range" min="0" max="85" value="0" /></label>
+                <label class="field-box"><span class="meta">Crop W%</span><input id="cropW" type="range" min="15" max="100" value="100" /></label>
+                <label class="field-box"><span class="meta">Crop H%</span><input id="cropH" type="range" min="15" max="100" value="100" /></label>
+              </div>
+            </div>
+
+            <!-- Tab 3: Multi-Track & PiP -->
+            <div class="insp-pane" data-insp-pane="pip">
+              <div class="row" style="margin-top:0;">
+                <label class="meta">Track:
+                  <select id="inspTrack">
+                    <option value="0">V1 (Base)</option>
+                    <option value="1">V2 (Overlay)</option>
+                    <option value="2">V3 (Overlay)</option>
+                  </select>
+                </label>
+                <label class="meta">At(s): <input id="inspOffset" type="number" step="0.1" min="0" value="0" /></label>
+                <button type="button" class="secondary" id="alignToPlayheadBtn">@Playhead</button>
+              </div>
+              <div class="row">
+                <label class="meta">PiP W%: <input id="inspPipW" type="number" step="5" min="10" max="100" value="100" /></label>
+                <label class="meta">PiP X%: <input id="inspPipX" type="number" step="5" min="0" max="90" value="0" /></label>
+                <label class="meta">PiP Y%: <input id="inspPipY" type="number" step="5" min="0" max="90" value="0" /></label>
+              </div>
+              <div class="row" id="pipPresetRow">
+                <button type="button" class="secondary" data-pip="0.68,0.68,0.28">PiP BR</button>
+                <button type="button" class="secondary" data-pip="0.04,0.68,0.28">PiP BL</button>
+                <button type="button" class="secondary" data-pip="0.68,0.04,0.28">PiP TR</button>
+                <button type="button" class="secondary" data-pip="0.04,0.04,0.28">PiP TL</button>
+                <button type="button" class="secondary" data-pip="0.0,0.0,1.0">Full</button>
+              </div>
+            </div>
+
+            <!-- Tab 4: Stabilization & Clip Actions -->
+            <div class="insp-pane" data-insp-pane="tools">
+              <div class="row" style="margin-top:0;">
+                <button id="stabilizeClipBtn">◎ Two-Pass Stabilize</button>
+                <button class="secondary" id="duplicateClipBtn">❐ Duplicate Clip</button>
+                <button class="danger" id="deleteClipBtn">🗑 Delete Clip</button>
+              </div>
+              <div class="meta" style="margin-top:8px;">
+                Two-pass vidstab runs on your selected source clip and saves a stabilized file in <code>exports/</code>.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Multi-Track Timeline + Dedicated Export Bar -->
+      <section class="card">
+        <div class="card-head">
+          <div class="card-title">
+            <span>Timeline (<span id="clipCount">0</span> clips · drag [ or ] to trim)</span>
+          </div>
+          <div class="row" style="margin-top:0;">
+            <select id="tlZoomSelect" title="Timeline zoom scale">
+              <option value="14">Zoom: Fit (14px/s)</option>
+              <option value="24" selected>Zoom: Normal (24px/s)</option>
+              <option value="44">Zoom: Detail (44px/s)</option>
             </select>
-          </label>
-          <label class="meta">Sec: <input id="inspTransDur" type="number" step="0.1" min="0.1" max="3" value="0.5" /></label>
+            <button id="addTrackBtn">+ Add Track</button>
+          </div>
         </div>
-        <div class="slider-grid">
-          <label class="slider-cell"><span>Crop X%</span><input id="cropX" type="range" min="0" max="80" value="0" /></label>
-          <label class="slider-cell"><span>Crop Y%</span><input id="cropY" type="range" min="0" max="80" value="0" /></label>
-          <label class="slider-cell"><span>Crop W%</span><input id="cropW" type="range" min="20" max="100" value="100" /></label>
-          <label class="slider-cell"><span>Crop H%</span><input id="cropH" type="range" min="20" max="100" value="100" /></label>
-        </div>
-        <div class="row">
-          <button class="secondary" id="resetCropBtn">Reset Crop</button>
-          <button class="secondary" id="moveLeftBtn">&lt; Left</button>
-          <button class="secondary" id="moveRightBtn">Right &gt;</button>
-        </div>
-        <div class="meta" id="cropSummaryBadge" style="margin-top:4px;">Crop 100%×100% @ (0%,0%)</div>
-        <div class="row" id="cropPresetRow">
-          <button type="button" class="secondary" data-crop-ar="16:9">Crop 16:9</button>
-          <button type="button" class="secondary" data-crop-ar="9:16">Crop 9:16</button>
-          <button type="button" class="secondary" data-crop-ar="1:1">Crop 1:1</button>
-        </div>
-        <div class="row">
-          <label class="meta">Track: <select id="inspTrack"><option value="0">V1 (Base)</option></select></label>
-          <label class="meta">At(s): <input id="inspOffset" type="number" step="0.1" min="0" value="0" /></label> <button type="button" class="secondary" id="alignToPlayheadBtn" style="padding:4px 8px;font-size:0.75rem;">@Playhead</button>
-          <label class="meta">PiP W%: <input id="inspPipW" type="number" step="5" min="10" max="100" value="100" /></label>
-        </div>
-        <div class="row">
-          <label class="meta">PiP X%: <input id="inspPipX" type="number" step="5" min="0" max="90" value="0" /></label>
-          <label class="meta">PiP Y%: <input id="inspPipY" type="number" step="5" min="0" max="90" value="0" /></label>
-        </div>
-        <div class="row" id="pipPresetRow">
-          <button type="button" class="secondary" data-pip="0.68,0.68,0.28">PiP BR</button>
-          <button type="button" class="secondary" data-pip="0.04,0.68,0.28">PiP BL</button>
-          <button type="button" class="secondary" data-pip="0.68,0.04,0.28">PiP TR</button>
-          <button type="button" class="secondary" data-pip="0.04,0.04,0.28">PiP TL</button>
-          <button type="button" class="secondary" data-pip="0.0,0.0,1.0">Full</button>
-        </div>
-        <div class="row">
-          <button class="secondary" id="stabilizeBtn"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>Stabilize</button>
-          <button class="secondary" id="duplicateClipBtn"><svg class="icon" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Duplicate</button>
-          <button class="danger" id="deleteClipBtn"><svg class="icon" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>Delete Clip</button>
-        </div>
-      </div>
-    </div>
-  </div>
 
-  <div class="panel">
-    <div class="panel-title">
-      <span>Timeline (<span id="clipCount">0</span> clips · drag [ or ] handles to trim)</span>
-      <button class="secondary" id="addTrackBtn"><svg class="icon" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Add Track</button>
-    </div>
-    <div class="row" style="margin-top: 0;">
-      <button class="secondary" id="saveProjectBtn"><svg class="icon" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>Save EDL</button>
-      <button class="secondary" id="loadProjectBtn"><svg class="icon" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>Load EDL</button>
-      <input id="loadEdlFile" type="file" accept=".json,application/json" style="display: none;" />
-      <select id="targetResSelect">
-        <option value="1920x1080">1080p (1920x1080)</option>
-        <option value="3840x2160">4K (3840x2160)</option>
-        <option value="1080x1920">Vertical 1080p (1080x1920)</option>
-        <option value="2160x3840">Vertical 4K (2160x3840)</option>
-      </select>
-    </div>
-    <div class="row">
-      <input id="exportNameInput" type="text" value="final_edit.mp4" />
-      <label class="meta" style="display:inline-flex;align-items:center;gap:4px;"><input id="losslessModeCheck" type="checkbox" />Lossless Master</label>
-      <button id="exportBtn"><svg class="icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Export Video</button>
-      <button class="secondary" id="refreshExportsBtn"><svg class="icon" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>Refresh Exports</button>
-    </div>
-    <div class="exports-shelf" id="exportsShelf">
-      <span class="meta">Tap "Refresh Exports" to load completed *_stabilized.mp4 or exported videos.</span>
-    </div>
-    <div class="timeline-track" id="timelineTrack">
-      <div class="meta">Add imported footage to the timeline to cut, trim, stitch, and export.</div>
-    </div>
-  </div>
+        <div class="tl-track" id="timelineTrack">
+          <div class="meta">Add imported footage to the timeline to cut, trim, stitch, and export.</div>
+        </div>
 
-  <div class="panel" style="margin-bottom: 0;">
-    <div class="panel-title"><span>Activity &amp; Render Log</span></div>
-    <pre id="logBox">Ready.</pre>
-  </div>
+        <div class="row" style="justify-content: space-between; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);">
+          <div class="row" style="margin-top:0;">
+            <button class="secondary" id="saveEdlBtn">💾 Save EDL</button>
+            <button class="secondary" id="loadEdlBtn">📂 Load EDL</button>
+            <input id="loadEdlFile" type="file" accept=".json,application/json" style="display:none;" />
+            <button class="secondary" id="refreshExportsBtn">↻ Refresh Exports</button>
+          </div>
 
-  <script src="/app.js"></script>
-</body>
+          <div class="row" style="margin-top:0;">
+            <select id="resolutionSelect">
+              <option value="1920x1080" selected>1080p (1920x1080)</option>
+              <option value="1280x720">720p (1280x720)</option>
+              <option value="3840x2160">4K (3840x2160)</option>
+            </select>
+            <input id="outNameInput" type="text" value="final_edit.mp4" style="width:150px;" />
+            <label class="meta"><input id="losslessMasterChk" type="checkbox" /> Lossless Master</label>
+            <button id="exportBtn">⬇ Export Video</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Activity & Render Log -->
+      <section class="card">
+        <div class="card-head" style="margin-bottom: 6px;">
+          <div class="card-title">Activity &amp; Render Log</div>
+          <span class="meta">Tap "Refresh Exports" above to load rendered or stabilized outputs.</span>
+        </div>
+        <pre id="logBox">Ready.</pre>
+      </section>
+    </main>
+
+    <script src="/app.js"></script>
+  </body>
 </html>

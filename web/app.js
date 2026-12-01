@@ -1418,3 +1418,23 @@ document.querySelectorAll("#cropPresetRow button[data-crop-ar]").forEach((btn) =
     log(`Applied ${ar} centered crop to clip #${state.selectedIdx + 1}`);
   });
 });
+
+// Studio Inspector Tabs & Collapsible Media Pool
+document.querySelectorAll("#inspTabBar .insp-tab").forEach((tabBtn) => {
+  tabBtn.addEventListener("click", () => {
+    const target = tabBtn.dataset.inspTab;
+    document.querySelectorAll("#inspTabBar .insp-tab").forEach((b) => {
+      b.classList.toggle("active", b === tabBtn);
+    });
+    document.querySelectorAll(".insp-pane").forEach((pane) => {
+      pane.classList.toggle("active", pane.dataset.inspPane === target);
+    });
+  });
+});
+
+document.getElementById("toggleMediaBinBtn")?.addEventListener("click", (e) => {
+  const drawer = document.getElementById("mediaDrawerBody");
+  if (!drawer) return;
+  drawer.classList.toggle("collapsed");
+  e.currentTarget.textContent = drawer.classList.contains("collapsed") ? "▸" : "▾";
+});
