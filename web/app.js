@@ -584,6 +584,8 @@ window.addEventListener("pointermove", (e) => {
 
   if (moveClipDrag.el) {
     moveClipDrag.el.style.left = `${Math.round(moveClipDrag.previewStart * 24)}px`;
+    const b = moveClipDrag.el.querySelector(`[data-start-badge="${moveClipDrag.idx}"]`);
+    if (b) b.textContent = `@${moveClipDrag.previewStart.toFixed(1)}s`;
   }
 });
 
@@ -654,7 +656,7 @@ function renderTimeline() {
         const sel = idx === state.selectedIdx ? "selected" : "";
         const leftPx = Math.round(startAt * pxPerSec);
         const widthPx = Math.max(130, Math.round(activeDur * pxPerSec));
-        const badges = [`@${startAt.toFixed(1)}s`, `${activeDur.toFixed(1)}s`];
+        const badges = [`<span data-start-badge="${idx}">@${startAt.toFixed(1)}s</span>`, `${activeDur.toFixed(1)}s`];
         if (tIdx > 0) badges.push("PiP");
         if (isCropped(clip.crop)) badges.push("crop");
         if (clip.speed !== 1) badges.push(`${clip.speed}x`);
@@ -1239,3 +1241,17 @@ document.getElementById("inspOffset")?.addEventListener("change", (ev) => {
 });
 
 syncTrackSelectOptions();
+
+document.querySelectorAll("#pipPresetRow button[data-pip]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const clip = selectedClip();
+    if (!clip) return;
+    const [x, y, w] = String(btn.dataset.pip || "0.68,0.68,0.28").split(",").map(Number);
+    if (Number(clip.track || 0) === 0 && w < 0.99) {
+      clip.track = Math.max(1, Number(state.activeTrack || 1));
+    }
+    clip.pip = { x, y, w };
+    renderTimeline();
+    log(`Applied PiP preset (${Math.round(x * 100)}%, ${Math.round(y * 100)}%, w=${Math.round(w * 100)}%)`);
+  });
+});

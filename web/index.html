@@ -418,6 +418,13 @@
           <label class="meta">PiP X%: <input id="inspPipX" type="number" step="5" min="0" max="90" value="0" /></label>
           <label class="meta">PiP Y%: <input id="inspPipY" type="number" step="5" min="0" max="90" value="0" /></label>
         </div>
+        <div class="row" id="pipPresetRow">
+          <button type="button" class="secondary" data-pip="0.68,0.68,0.28">PiP BR</button>
+          <button type="button" class="secondary" data-pip="0.04,0.68,0.28">PiP BL</button>
+          <button type="button" class="secondary" data-pip="0.68,0.04,0.28">PiP TR</button>
+          <button type="button" class="secondary" data-pip="0.04,0.04,0.28">PiP TL</button>
+          <button type="button" class="secondary" data-pip="0.0,0.0,1.0">Full</button>
+        </div>
         <div class="row">
           <button class="secondary" id="stabilizeBtn"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>Stabilize</button>
           <button class="secondary" id="duplicateClipBtn"><svg class="icon" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Duplicate</button>
