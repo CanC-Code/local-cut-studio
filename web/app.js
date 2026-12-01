@@ -2,6 +2,8 @@ const state = {
   importedClips: [],
   clips: [],
   selectedIdx: -1,
+  trackCount: 2,
+  activeTrack: 0,
   cropOverlayVisible: false,
   pollTimers: new Map(),
   stabStatus: "",
@@ -194,6 +196,34 @@ function renderFootageBin() {
     .join("");
 }
 
+function getTrackEndSec(trackIdx) {
+  let maxEnd = 0;
+  for (const c of state.clips) {
+    const t = Number(c.track || 0);
+    if (t !== Number(trackIdx)) continue;
+    const dur = Math.max(0.1, Number(c.end_sec ?? ((c.probe && c.probe.duration) || 5)) - Number(c.start_sec ?? 0));
+    const sp = Number(c.speed || 1) || 1;
+    const effDur = dur / sp;
+    const startAt = c.timeline_start_sec != null ? Number(c.timeline_start_sec) : maxEnd;
+    maxEnd = Math.max(maxEnd, startAt + effDur);
+  }
+  return Number(maxEnd.toFixed(2));
+}
+
+function syncTrackSelectOptions() {
+  const sel = document.getElementById("inspTrack");
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML = "";
+  for (let i = 0; i < Math.max(1, state.trackCount || 1); i++) {
+    const opt = document.createElement("option");
+    opt.value = String(i);
+    opt.textContent = i === 0 ? "V1 (Base)" : `V${i + 1} (Overlay)`;
+    sel.appendChild(opt);
+  }
+  if (prev) sel.value = prev;
+}
+
 function makeTimelineClipFromImported(item) {
   const dur = Number((item.probe && item.probe.duration) || 0);
   return {
@@ -210,6 +240,9 @@ function makeTimelineClipFromImported(item) {
     transition: "none",
     transition_sec: 0.5,
     stabilize: false,
+    track: Number(state.activeTrack || 0),
+    timeline_start_sec: getTrackEndSec(Number(state.activeTrack || 0)),
+    pip: Number(state.activeTrack || 0) > 0 ? { x: 0.68, y: 0.68, w: 0.28 } : { x: 0, y: 0, w: 1 },
   };
 }
 
@@ -482,7 +515,8 @@ function renderTimeline() {
       const e = clip.end_sec != null ? Math.min(total, Number(clip.end_sec)) : total;
       const activeDur = Math.max(0.1, e - s);
       const widthPx = Math.max(155, Math.min(460, Math.round(activeDur * 18)));
-      const badges = [`${s.toFixed(1)}s–${e.toFixed(1)}s`, `${activeDur.toFixed(1)}s`];
+      const trk = Number(clip.track || 0);
+      const badges = [`V${trk + 1}`, `${s.toFixed(1)}s–${e.toFixed(1)}s`, `${activeDur.toFixed(1)}s`];
       if (clip.transition && clip.transition !== "none" && idx > 0) badges.push(clip.transition);
       if (isCropped(clip.crop)) badges.push("crop");
       if (clip.speed !== 1) badges.push(`${clip.speed}x`);
@@ -993,3 +1027,52 @@ function isLosslessMasterSelected() {
   const el = document.getElementById("losslessModeCheck");
   return Boolean(el && el.checked);
 }
+
+document.getElementById("addTrackBtn")?.addEventListener("click", () => {
+  state.trackCount = Math.min(6, Number(state.trackCount || 1) + 1);
+  state.activeTrack = state.trackCount - 1;
+  syncTrackSelectOptions();
+  const clip = selectedClip();
+  if (clip) {
+    clip.track = state.activeTrack;
+    clip.timeline_start_sec = getTrackEndSec(state.activeTrack);
+    if (!clip.pip || clip.pip.w >= 0.99) {
+      clip.pip = { x: 0.68, y: 0.68, w: 0.28 };
+    }
+  }
+  renderTimeline();
+  log(`Added track V${state.trackCount} (active: V${state.activeTrack + 1})`);
+});
+
+document.getElementById("inspTrack")?.addEventListener("change", (ev) => {
+  const clip = selectedClip();
+  if (!clip) return;
+  const nextTrack = Math.max(0, Number(ev.target.value || 0));
+  state.activeTrack = nextTrack;
+  clip.track = nextTrack;
+  if (nextTrack > 0 && (!clip.pip || clip.pip.w >= 0.99)) {
+    clip.pip = { x: 0.68, y: 0.68, w: 0.28 };
+  }
+  renderTimeline();
+});
+
+document.getElementById("inspOffset")?.addEventListener("change", (ev) => {
+  const clip = selectedClip();
+  if (!clip) return;
+  clip.timeline_start_sec = Math.max(0, Number(ev.target.value || 0));
+  renderTimeline();
+});
+
+["inspPipW", "inspPipX", "inspPipY"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("change", () => {
+    const clip = selectedClip();
+    if (!clip) return;
+    const wPct = Math.max(10, Math.min(100, Number(document.getElementById("inspPipW")?.value || 28)));
+    const xPct = Math.max(0, Math.min(90, Number(document.getElementById("inspPipX")?.value || 68)));
+    const yPct = Math.max(0, Math.min(90, Number(document.getElementById("inspPipY")?.value || 68)));
+    clip.pip = { x: xPct / 100, y: yPct / 100, w: wPct / 100 };
+    renderTimeline();
+  });
+});
+
+syncTrackSelectOptions();

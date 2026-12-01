@@ -389,6 +389,15 @@
           <button class="secondary" id="moveRightBtn">Right &gt;</button>
         </div>
         <div class="row">
+          <label class="meta">Track: <select id="inspTrack"><option value="0">V1 (Base)</option></select></label>
+          <label class="meta">At(s): <input id="inspOffset" type="number" step="0.1" min="0" value="0" /></label>
+          <label class="meta">PiP W%: <input id="inspPipW" type="number" step="5" min="10" max="100" value="100" /></label>
+        </div>
+        <div class="row">
+          <label class="meta">PiP X%: <input id="inspPipX" type="number" step="5" min="0" max="90" value="0" /></label>
+          <label class="meta">PiP Y%: <input id="inspPipY" type="number" step="5" min="0" max="90" value="0" /></label>
+        </div>
+        <div class="row">
           <button class="secondary" id="stabilizeBtn"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>Stabilize</button>
           <button class="secondary" id="duplicateClipBtn"><svg class="icon" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Duplicate</button>
           <button class="danger" id="deleteClipBtn"><svg class="icon" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>Delete Clip</button>
@@ -400,6 +409,7 @@
   <div class="panel">
     <div class="panel-title">
       <span>Timeline (<span id="clipCount">0</span> clips · drag [ or ] handles to trim)</span>
+      <button class="secondary" id="addTrackBtn"><svg class="icon" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Add Track</button>
     </div>
     <div class="row" style="margin-top: 0;">
       <button class="secondary" id="saveProjectBtn"><svg class="icon" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>Save EDL</button>

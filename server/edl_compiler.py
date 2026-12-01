@@ -19,6 +19,9 @@ class ClipSegment:
     transition_sec: float = 0.5
     volume: float = 1.0
     muted: bool = False
+    track: int = 0
+    timeline_start_sec: float | None = None
+    pip: dict | None = None  # {"x": 0.68, "y": 0.68, "w": 0.28} normalized 0..1
 
 
 def probe_media(path: Path) -> dict:
@@ -120,7 +123,8 @@ def can_stream_copy_stitch(segments: list[ClipSegment], probes: list[dict]) -> b
 
     for idx, seg in enumerate(segments):
         if (
-            seg.stabilize
+            int(getattr(seg, "track", 0) or 0) > 0
+            or seg.stabilize
             or abs(seg.speed - 1.0) > 1e-6
             or _has_active_crop(seg.crop)
             or seg.muted
@@ -281,6 +285,75 @@ def build_filtered_concat_command(
                 filters.append(f"{cur_v}[v{idx}]concat=n=2:v=1:a=0{next_v}")
             cur_v = next_v
             timeline_cursor += durations[idx]
+
+    # Overlay upper tracks (track > 0) onto base track (track == 0) in ascending track order
+    overlay_indices = sorted(
+        [i for i, s in enumerate(segments) if int(getattr(s, "track", 0) or 0) > 0],
+        key=lambda i: (int(getattr(segments[i], "track", 1) or 1), float(getattr(segments[i], "timeline_start_sec", 0.0) or 0.0)),
+    )
+    if overlay_indices:
+        # Rebuild base chain using only track == 0 clips
+        base_indices = [i for i, s in enumerate(segments) if int(getattr(s, "track", 0) or 0) == 0]
+        if base_indices:
+            b0 = base_indices[0]
+            cur_v = f"[v{b0}]"
+            cur_a = f"[a{b0}]"
+            b_cursor = durations[b0]
+            for pos in range(1, len(base_indices)):
+                idx = base_indices[pos]
+                seg = segments[idx]
+                trans = seg.transition if seg.transition and seg.transition != "none" else "none"
+                tdur = min(float(seg.transition_sec or 0.5), durations[base_indices[pos - 1]] * 0.45, durations[idx] * 0.45)
+                if trans != "none" and tdur >= 0.05:
+                    offset = max(0.0, b_cursor - tdur)
+                    nv = f"[vbx{idx}]"
+                    filters.append(f"{cur_v}[v{idx}]xfade=transition={trans}:duration={tdur:.3f}:offset={offset:.3f}{nv}")
+                    cur_v = nv
+                    if has_audio:
+                        na = f"[abx{idx}]"
+                        filters.append(f"{cur_a}[a{idx}]acrossfade=d={tdur:.3f}{na}")
+                        cur_a = na
+                    b_cursor += durations[idx] - tdur
+                else:
+                    nv = f"[vbc{idx}]"
+                    if has_audio:
+                        na = f"[abc{idx}]"
+                        filters.append(f"{cur_v}{cur_a}[v{idx}][a{idx}]concat=n=2:v=1:a=1{nv}{na}")
+                        cur_a = na
+                    else:
+                        filters.append(f"{cur_v}[v{idx}]concat=n=2:v=1:a=0{nv}")
+                    cur_v = nv
+                    b_cursor += durations[idx]
+
+        audio_mix_pads = [cur_a] if has_audio else []
+        for idx in overlay_indices:
+            seg = segments[idx]
+            pip = seg.pip or {"x": 0.68, "y": 0.68, "w": 0.28}
+            pw = max(0.1, min(1.0, float(pip.get("w", 0.28))))
+            px = max(0.0, min(0.95, float(pip.get("x", 0.68))))
+            py = max(0.0, min(0.95, float(pip.get("y", 0.68))))
+            t_off = max(0.0, float(seg.timeline_start_sec if seg.timeline_start_sec is not None else 0.0))
+            ovr_scaled = f"[ovrs{idx}]"
+            ovr_out = f"[ovro{idx}]"
+            filters.append(
+                f"[v{idx}]scale=trunc({target_w}*{pw:.4f}/2)*2:-2,"
+                f"setpts=PTS-STARTPTS+{t_off:.3f}/TB{ovr_scaled}"
+            )
+            filters.append(
+                f"{cur_v}{ovr_scaled}overlay=x=trunc({target_w}*{px:.4f}):y=trunc({target_h}*{py:.4f}):"
+                f"enable='gte(t,{t_off:.3f})':eof_action=pass{ovr_out}"
+            )
+            cur_v = ovr_out
+            if has_audio and not seg.muted:
+                delay_ms = int(round(t_off * 1000))
+                ap = f"[ovra{idx}]"
+                filters.append(f"[a{idx}]adelay={delay_ms}|{delay_ms}{ap}")
+                audio_mix_pads.append(ap)
+
+        if has_audio and len(audio_mix_pads) > 1:
+            mixed = "[amixed]"
+            filters.append(f"{''.join(audio_mix_pads)}amix=inputs={len(audio_mix_pads)}:duration=first:normalize=0{mixed}")
+            cur_a = mixed
 
     if profile.name == "libx264_thermal_safe":
         filters.append(f"{cur_v}format=yuv420p[vout]")

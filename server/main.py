@@ -296,6 +296,9 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                     transition_sec=float(item.get("transition_sec", 0.5)),
                     volume=float(item.get("volume", 1.0)),
                     muted=bool(item.get("muted", False)),
+                    track=int(item.get("track", 0) or 0),
+                    timeline_start_sec=item.get("timeline_start_sec"),
+                    pip=item.get("pip"),
                 )
                 segments.append(seg)
                 probes.append(probe_media(src))
