@@ -363,7 +363,9 @@ async function importClipByPath(p, autoTimeline = true) {
   }
 }
 
-document.getElementById("pickFileBtn")?.addEventListener("click", () => nativeFileInput.click());
+["selectFileBtn", "pickFileBtn"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("click", () => nativeFileInput.click());
+});
 nativeFileInput.addEventListener("change", async () => {
   const file = nativeFileInput.files && nativeFileInput.files[0];
   if (!file) return;
