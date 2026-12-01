@@ -274,7 +274,7 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                     [p for p in PROXIES_DIR.iterdir() if p.is_file()],
                     key=lambda p: p.stat().st_mtime,
                     )
-                    for old_p in proxies_existing[:-2]:
+                    for old_p in proxies_existing[:-1]:
                         try:
                             old_p.unlink()
                         except OSError:
@@ -379,7 +379,12 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                 "import json, subprocess, sys; "
                 f"cmds = {json.dumps([cmd1, cmd2])}; trf_file = {json.dumps(str(trf_path))}; "
                 "[(lambda r: r.returncode == 0 or (_ for _ in ()).throw(RuntimeError((r.stderr or '').strip().splitlines()[-1] if (r.stderr or '').strip() else f'exit {r.returncode}')))"
-                "(subprocess.run(c, capture_output=True, text=True, encoding='utf-8', errors='replace')) for c in cmds]; import os; os.path.exists(trf_file) and os.remove(trf_file)"
+                "(subprocess.run(c, capture_output=True, text=True, encoding='utf-8', errors='replace')) for c in cmds]; import os
+try:
+    pass
+finally:
+    if os.path.exists(trf_file):
+        os.remove(trf_file)"
             )
             chained_cmd = [sys.executable, "-c", runner_code]
             job = JOB_QUEUE.submit("stabilize_two_pass", chained_cmd, cwd=CACHE_DIR)
