@@ -1369,3 +1369,33 @@ document.getElementById("tlZoomSelect")?.addEventListener("change", (e) => {
   renderTimeline();
   log(`Timeline zoom set to ${state.pxPerSec}px/s`);
 });
+
+document.querySelectorAll("#cropPresetRow button[data-crop-ar]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const clip = selectedClip();
+    if (!clip) return;
+    const ar = String(btn.dataset.cropAr || "16:9");
+    const [rw, rh] = ar.split(":").map(Number);
+    const probe = clip.probe || {};
+    const srcW = Math.max(1, Number(probe.width || 1280));
+    const srcH = Math.max(1, Number(probe.height || 720));
+    const targetRatio = (rw || 16) / (rh || 9);
+    const srcRatio = srcW / srcH;
+    let wNorm = 1.0;
+    let hNorm = 1.0;
+    if (srcRatio > targetRatio) {
+      wNorm = Math.max(0.1, Math.min(1.0, targetRatio / srcRatio));
+      hNorm = 1.0;
+    } else {
+      wNorm = 1.0;
+      hNorm = Math.max(0.1, Math.min(1.0, srcRatio / targetRatio));
+    }
+    const xNorm = Number(((1.0 - wNorm) / 2).toFixed(3));
+    const yNorm = Number(((1.0 - hNorm) / 2).toFixed(3));
+    clip.crop = { x: xNorm, y: yNorm, w: Number(wNorm.toFixed(3)), h: Number(hNorm.toFixed(3)) };
+    state.cropOverlayVisible = true;
+    renderTimeline();
+    updateCropBoxOverlay();
+    log(`Applied ${ar} centered crop to clip #${state.selectedIdx + 1}`);
+  });
+});

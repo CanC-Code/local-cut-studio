@@ -221,10 +221,10 @@ def build_filtered_concat_command(
 
         v_steps = [f"fps={fps}"]
         if _has_active_crop(seg.crop):
-            cx = max(0.0, min(0.95, float(seg.crop.get("x", 0.0))))
-            cy = max(0.0, min(0.95, float(seg.crop.get("y", 0.0))))
-            cw = max(0.05, min(1.0 - cx, float(seg.crop.get("w", 1.0))))
-            ch = max(0.05, min(1.0 - cy, float(seg.crop.get("h", 1.0))))
+            cw = max(0.05, min(1.0, float(seg.crop.get("w", 1.0))))
+            ch = max(0.05, min(1.0, float(seg.crop.get("h", 1.0))))
+            cx = max(0.0, min(1.0 - cw, float(seg.crop.get("x", 0.0))))
+            cy = max(0.0, min(1.0 - ch, float(seg.crop.get("y", 0.0))))
             v_steps.append(f"crop=trunc(iw*{cw:.4f}/2)*2:trunc(ih*{ch:.4f}/2)*2:trunc(iw*{cx:.4f}/2)*2:trunc(ih*{cy:.4f}/2)*2")
 
         v_steps.extend(
