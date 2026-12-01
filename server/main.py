@@ -134,6 +134,15 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json({"ok": True, "current": str(target), "parent": parent, "dirs": dirs, "files": files})
             return
 
+        if path == "/favicon.ico":
+            svg = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#3b82f6"/><polygon points="12,9 24,16 12,23" fill="#fff"/></svg>'
+            self.send_response(200)
+            self.send_header("Content-Type", "image/svg+xml")
+            self.send_header("Content-Length", str(len(svg)))
+            self.end_headers()
+            self.wfile.write(svg)
+            return
+
         if path == "/api/status":
             self._send_json(
                 {

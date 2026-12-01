@@ -355,7 +355,7 @@
     <main class="shell">
       <!-- 1. Collapsible Media Pool & Import Drawer -->
       <section class="card">
-        <div class="card-head" style="margin-bottom: 0; flex-wrap: nowrap; overflow-x: auto;">
+        <div class="card-head" style="margin-bottom: 0;">
           <div class="card-title">
             <span>Media Pool &amp; Import</span>
             <span class="badge" id="footageCount">0</span>
@@ -412,8 +412,10 @@
             <span class="badge" id="modeBadge">No clips</span>
           </div>
 
-          <div id="inspectorEmpty" class="meta">
-            Select a clip on the timeline to trim, crop, position PiP, stabilize, or set transitions.
+          <div id="inspectorEmpty" class="field-box" style="gap:8px;">
+            <div style="font-weight:600;color:var(--text);">No clip selected</div>
+            <div class="meta">Import a video above, add it to the timeline, or tap <strong>Refresh Exports</strong> to load saved outputs.</div>
+            <div class="meta">Once a clip is on the timeline, use <strong>Trim &amp; Audio</strong>, <strong>Crop &amp; Frame</strong> (<code>16:9</code> / <code>9:16</code> / <code>1:1</code>), <strong>Track &amp; PiP</strong>, and <strong>Tools</strong>.</div>
           </div>
 
           <div id="inspectorBody" style="display:none;">
