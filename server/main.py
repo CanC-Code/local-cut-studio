@@ -18,7 +18,7 @@ from edl_compiler import (
     probe_media,
     proxy_path_for,
 )
-from hw_profile import detect_encoder_profile, ffmpeg_available
+from hw_profile import detect_encoder_profile, ffmpeg_available, lossless_master_profile
 from job_queue import ThermalSafeJobQueue
 
 ROOT = Path(__file__).resolve().parent.parent
