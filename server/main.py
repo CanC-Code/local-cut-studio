@@ -269,16 +269,16 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                     )
                 else:
                     cmd = build_proxy_command(media_path, p_out, ENCODER_PROFILE)
-            proxies_existing = sorted(
-            [p for p in PROXIES_DIR.iterdir() if p.is_file()],
-            key=lambda p: p.stat().st_mtime,
-            )
-            for old_p in proxies_existing[:-2]:
-            try:
-            old_p.unlink()
-            except OSError:
-            pass
-            job = JOB_QUEUE.submit("proxy_480p", cmd, cwd=CACHE_DIR)
+                    proxies_existing = sorted(
+                    [p for p in PROXIES_DIR.iterdir() if p.is_file()],
+                    key=lambda p: p.stat().st_mtime,
+                    )
+                    for old_p in proxies_existing[:-2]:
+                        try:
+                            old_p.unlink()
+                        except OSError:
+                            pass
+                    job = JOB_QUEUE.submit("proxy_480p", cmd, cwd=CACHE_DIR)
                     self._send_json(
                         {
                             "ok": True,
