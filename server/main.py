@@ -214,36 +214,30 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
 
         if path == "/api/upload":
             upload_dir = CACHE_DIR / "uploads"
-        upload_dir.mkdir(parents=True, exist_ok=True)
-        existing = sorted(
-            [p for p in upload_dir.iterdir() if p.is_file()],
-            key=lambda p: p.stat().st_mtime,
-        )
-        for old_f in existing[:-3]:
-            try:
-                old_f.unlink()
-            except OSError:
-                pass
-            import_dir = CACHE_DIR / "uploads"
-            import_dir.mkdir(parents=True, exist_ok=True)
+            upload_dir.mkdir(parents=True, exist_ok=True)
+            existing = sorted(
+                [p for p in upload_dir.iterdir() if p.is_file()],
+                key=lambda p: p.stat().st_mtime,
+            )
+            for old_f in existing[:-3]:
+                try:
+                    old_f.unlink()
+                except OSError:
+                    pass
             raw_name = unquote(self.headers.get("X-Filename", "imported_clip.mp4"))
             safe_name = Path(raw_name).name or "imported_clip.mp4"
-            dest = import_dir / safe_name
+            dest = upload_dir / safe_name
             length = int(self.headers.get("Content-Length", "0") or "0")
-            if length <= 0:
-                self._send_json({"ok": False, "error": "Empty upload body"}, status=400)
-                return
-            remaining = length
-            with dest.open("wb") as out_fh:
+            remaining = max(0, length)
+            with dest.open("wb") as out_f:
                 while remaining > 0:
-                    chunk = self.rfile.read(min(262144, remaining))
+                    chunk = self.rfile.read(min(65536, remaining))
                     if not chunk:
                         break
-                    out_fh.write(chunk)
+                    out_f.write(chunk)
                     remaining -= len(chunk)
-            self._send_json({"ok": True, "path": str(dest)})
+            self._send_json({"ok": True, "path": str(dest), "name": safe_name})
             return
-
 
         if not ffmpeg_available():
             self._send_json({"ok": False, "error": "ffmpeg/ffprobe not found in PATH"}, status=400)
