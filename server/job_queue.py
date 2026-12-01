@@ -39,6 +39,10 @@ class ThermalSafeJobQueue:
         job = Job(id=job_id, kind=kind, cmd=cmd, cwd=cwd or self.cache_dir)
         with self._lock:
             self._jobs[job_id] = job
+            if len(self._jobs) > 100:
+                oldest_keys = list(self._jobs.keys())[:-100]
+                for k in oldest_keys:
+                    del self._jobs[k]
         self._queue.put(job)
         return job
 
@@ -58,6 +62,8 @@ class ThermalSafeJobQueue:
             "stdout": subprocess.PIPE,
             "stderr": subprocess.PIPE,
             "text": True,
+            "encoding": "utf-8",
+            "errors": "replace",
         }
 
         if os.name == "nt":
@@ -96,3 +102,6 @@ class ThermalSafeJobQueue:
             finally:
                 job.finished_at = time.time()
                 self._queue.task_done()
+
+    def stop(self) -> None:
+        self._stop_event.set()
