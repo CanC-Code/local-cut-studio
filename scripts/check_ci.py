@@ -49,3 +49,6 @@ required_ids = [
 ]
 missing_ids = [rid for rid in required_ids if f'id="{rid}"' not in html_text]
 assert not missing_ids, f"Missing required IDs in web/index.html: {missing_ids}"
+
+nc = normalize_crop({"x": 0.9, "y": 0.9, "w": 0.5, "h": 0.5})
+assert nc["x"] + nc["w"] <= 1.0 + 1e-6 and nc["y"] + nc["h"] <= 1.0 + 1e-6

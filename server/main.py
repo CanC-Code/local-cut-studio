@@ -213,7 +213,18 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
         path = parsed.path
 
         if path == "/api/upload":
-            import_dir = EXPORTS_DIR / "imported"
+        upload_dir = CACHE_DIR / "uploads"
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        existing = sorted(
+            [p for p in upload_dir.iterdir() if p.is_file()],
+            key=lambda p: p.stat().st_mtime,
+        )
+        for old_f in existing[:-3]:
+            try:
+                old_f.unlink()
+            except OSError:
+                pass
+            import_dir = CACHE_DIR / "uploads"
             import_dir.mkdir(parents=True, exist_ok=True)
             raw_name = unquote(self.headers.get("X-Filename", "imported_clip.mp4"))
             safe_name = Path(raw_name).name or "imported_clip.mp4"
