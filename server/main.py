@@ -213,7 +213,7 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
         path = parsed.path
 
         if path == "/api/upload":
-        upload_dir = CACHE_DIR / "uploads"
+            upload_dir = CACHE_DIR / "uploads"
         upload_dir.mkdir(parents=True, exist_ok=True)
         existing = sorted(
             [p for p in upload_dir.iterdir() if p.is_file()],
