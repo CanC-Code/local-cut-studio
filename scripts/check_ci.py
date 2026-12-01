@@ -6,6 +6,7 @@ sys.path.insert(0, str(ROOT / "server"))
 
 from edl_compiler import ClipSegment, can_stream_copy_stitch, resolve_cross_platform_path
 from hw_profile import lossless_master_profile
+from server.edl_compiler import normalize_crop
 
 
 def main() -> None:
