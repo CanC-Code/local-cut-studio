@@ -519,7 +519,10 @@ function loadSelectedClipIntoMonitor() {
       videoPlayer.currentTime = Number(clip.start_sec);
     }
   } else {
-    if (previewLabel) previewLabel.textContent = "(building 480p proxy...)";
+    if (previewLabel) {
+      const p = clip.probe || {};
+      previewLabel.textContent = p.width ? `(${p.width}x${p.height} direct)` : "(building 480p proxy...)";
+    }
   }
   applyMonitorAspect(clip);
   updateCropBoxOverlay();
