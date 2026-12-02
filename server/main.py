@@ -342,14 +342,14 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                 )
                 return
 
-            active_profile = lossless_master_profile() if bool(body.get("lossless", False)) else ENCODER_PROFILE
+            active_profile = lossless_master_profile() if bool(body.get("lossless", True)) else ENCODER_PROFILE
             cmd = build_filtered_concat_command(segments, probes, out_path, active_profile, target_resolution=res_tuple)
             job = JOB_QUEUE.submit("filtered_stitch", cmd, cwd=CACHE_DIR)
             self._send_json(
                 {
                     "ok": True,
                     "mode": "filtered_encode",
-                    "encoder": stab_profile.name,
+                    "encoder": active_profile.name,
                     "job_id": job.id,
                     "output": str(out_path),
                     "export_url": f"/media/export/{out_path.name}",
@@ -373,16 +373,21 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             out_path = EXPORTS_DIR / f"{stem}_stabilized.mp4"
 
             cmd1 = build_stabilize_pass1_command(src, trf_path, shakiness=shakiness, accuracy=accuracy)
-            stab_profile = lossless_master_profile() if bool(body.get("lossless", False)) else ENCODER_PROFILE
+            stab_profile = lossless_master_profile() if bool(body.get("lossless", True)) else ENCODER_PROFILE
             cmd2 = build_stabilize_pass2_command(src, trf_path, out_path, stab_profile, smoothing=smoothing)
             runner_code = (
-                "import json, os, subprocess, sys; "
-                f"cmds = {json.dumps([cmd1, cmd2])}; trf_file = {json.dumps(str(trf_path))}; "
-                "try: "
-                "[(lambda r: r.returncode == 0 or (_ for _ in ()).throw(RuntimeError((r.stderr or '').strip().splitlines()[-1] if (r.stderr or '').strip() else f'exit {r.returncode}')))"
-                "(subprocess.run(c, capture_output=True, text=True, encoding='utf-8', errors='replace')) for c in cmds]; "
-                "finally: "
-                "os.path.exists(trf_file) and os.remove(trf_file)"
+                "import json, os, subprocess, sys\n"
+                f"cmds = {json.dumps([cmd1, cmd2])}\n"
+                f"trf_file = {json.dumps(str(trf_path))}\n"
+                "try:\n"
+                "    for c in cmds:\n"
+                "        r = subprocess.run(c, capture_output=True, text=True, encoding='utf-8', errors='replace')\n"
+                "        if r.returncode != 0:\n"
+                "            err = (r.stderr or '').strip().splitlines()\n"
+                "            raise RuntimeError(err[-1] if err else f'exit {r.returncode}')\n"
+                "finally:\n"
+                "    if os.path.exists(trf_file):\n"
+                "        os.remove(trf_file)\n"
             )
             chained_cmd = [sys.executable, "-c", runner_code]
             job = JOB_QUEUE.submit("stabilize_two_pass", chained_cmd, cwd=CACHE_DIR)
@@ -399,7 +404,7 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
 
         if path == "/api/cache/clear":
             removed = 0
-            for sub in (PROXIES_DIR, CACHE_DIR):
+            for sub in (PROXIES_DIR, CACHE_DIR / "uploads", CACHE_DIR):
                 for item in sub.iterdir():
                     if item.is_file():
                         item.unlink(missing_ok=True)
