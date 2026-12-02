@@ -1154,8 +1154,11 @@ document.getElementById("stabilizeClipBtn")?.addEventListener("click", async () 
     },
     (job, ticks) => {
       const hasBackendPct = job && typeof job.progress === "number";
+      const isOvertime = !hasBackendPct && ticks > estTotalSec;
       const approxPct = hasBackendPct
         ? Math.min(99, Math.round(job.progress))
+        : isOvertime
+        ? 99
         : Math.min(99, Math.round((ticks / estTotalSec) * 100));
       const passLabel = ticks <= estTotalSec * 0.45 ? "Pass 1/2: Motion detect" : "Pass 2/2: Smooth & encode";
       const remPart = ticks < estTotalSec
