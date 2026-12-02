@@ -342,7 +342,7 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
                 )
                 return
 
-            active_profile = lossless_master_profile() if bool(body.get("lossless", True)) else ENCODER_PROFILE
+            active_profile = lossless_master_profile() if bool(body.get("lossless", False)) else ENCODER_PROFILE
             cmd = build_filtered_concat_command(segments, probes, out_path, active_profile, target_resolution=res_tuple)
             job = JOB_QUEUE.submit("filtered_stitch", cmd, cwd=CACHE_DIR)
             self._send_json(
@@ -373,7 +373,7 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
             out_path = EXPORTS_DIR / f"{stem}_stabilized.mp4"
 
             cmd1 = build_stabilize_pass1_command(src, trf_path, shakiness=shakiness, accuracy=accuracy)
-            stab_profile = lossless_master_profile() if bool(body.get("lossless", True)) else ENCODER_PROFILE
+            stab_profile = lossless_master_profile() if bool(body.get("lossless", False)) else ENCODER_PROFILE
             cmd2 = build_stabilize_pass2_command(src, trf_path, out_path, stab_profile, smoothing=smoothing)
             runner_code = (
                 "import json, os, subprocess, sys\n"

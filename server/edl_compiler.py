@@ -365,7 +365,7 @@ def build_filtered_concat_command(
             filters.append(f"{''.join(audio_mix_pads)}amix=inputs={len(audio_mix_pads)}:duration=first:normalize=0{mixed}")
             cur_a = mixed
 
-    if profile.name == "libx264_thermal_safe":
+    if profile.name in ("libx264_thermal_safe", "libx264_lossless"):
         filters.append(f"{cur_v}format=yuv420p[vout]")
         cur_v = "[vout]"
 
